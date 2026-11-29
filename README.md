@@ -106,12 +106,13 @@ The skill tells the agent to read `archwire list` before writing, to ask you whe
 
 ## Supported architectures
 
-- A Web architecture with an Application Load Balancer, ECS or EC2, and Aurora, in one VPC with two or three Availability Zones
+- A Web architecture with an Application Load Balancer, ECS or EC2, and Aurora (MySQL or PostgreSQL compatible, if written), in one VPC with two or three Availability Zones
 - An API without a VPC, with CloudFront, S3, API Gateway, Lambda, DynamoDB and Cognito
 - Both in one definition, with a Lambda function that reaches Aurora drawn in the VPC
 - A flow from detection to notification, from GuardDuty, Inspector, Security Hub, Config or CloudTrail to EventBridge, SNS, Step Functions or Systems Manager
 - Log analysis with Security Lake, Athena and the Glue Data Catalog
 - A KMS key attached to an S3 bucket or a DynamoDB table
+- Secrets read from AWS Secrets Manager by ECS, EC2 or a Lambda function, with the route out of the VPC left for you to choose
 - Route 53 attached to a CloudFront distribution, drawn as an association because DNS only answers the name and the users' traffic does not pass through it
 - Events between EventBridge, SNS, SQS, Lambda and S3, such as a queue between two functions, a topic fanned out to queues, event notifications from a bucket, the stream of a DynamoDB table, or events a function sends to an event bus
 - EC2 instances in private subnets that start flows of their own

@@ -72,6 +72,7 @@ The other services can be written in either. In a definition with a VPC, a Lambd
 | `kms` | AWS KMS key. Only as `kms -- s3` or `kms -- dynamodb` | | in the Region |
 | `securitylake` | Amazon Security Lake | | in the Region |
 | `sqs` | Amazon SQS | | in the Region |
+| `secretsmanager` | AWS Secrets Manager. Only as the target of `ecs ->`, `ec2 ->` or `lambda ->` | | in the Region |
 
 The Internet Gateway and the NAT gateways are added by archwire and cannot be written. Writing `nat` is `UNKNOWN_SERVICE`.
 
@@ -211,6 +212,9 @@ The accepted connections are listed pair by pair in `rules/aws/links.toml`, and 
 | `ecs` | `->` | `sns` | Publish |
 | `ec2` | `->` | `sqs` | Send messages |
 | `ec2` | `->` | `sns` | Publish |
+| `ecs` | `->` | `secretsmanager` | Get secrets |
+| `ec2` | `->` | `secretsmanager` | Get secrets |
+| `lambda` | `->` | `secretsmanager` | Get secrets |
 | `s3` | `->` | `lambda` | Event notifications |
 | `s3` | `->` | `sqs` | Event notifications |
 | `s3` | `->` | `sns` | Event notifications |
@@ -235,6 +239,8 @@ A pair means the services, whatever the parts are named: `lambda.resize -> s3.up
 `user -> cognito` is the sign-in to a user pool, drawn from the users although the tokens go to their app. `user -> s3` is an upload or download straight to a bucket, with a presigned URL or with temporary credentials from a Cognito identity pool; the identity pool is not drawn. The users of `user -> athena` are the people who run the queries. Security Lake keeps its data lake in S3 buckets in the account, so `securitylake -> s3` is drawn as a main flow. GuardDuty, Inspector and Config findings reach Security Lake through Security Hub, so there is no line from them to `securitylake`; write `securityhub -> securitylake`. The settings of Security Lake's subscribers are not drawn. `securitylake -> sqs` is the SQS queue Security Lake creates for a data access subscriber, and a function that reads that queue can be drawn after it, as in `- cloudtrail -> securitylake -> sqs -> lambda`.
 
 Events between EventBridge, SNS, SQS, Lambda and S3 are main flows. `eventbridge -> lambda` and `eventbridge -> sqs` are targets of an EventBridge rule; EventBridge is a starting point, so a schedule such as `- eventbridge -> lambda -> dynamodb` is accepted without users. `sns -> lambda` and `sns -> sqs` are subscriptions to a topic, so one topic can fan out to several queues, such as `- sns -> sqs.mail -> lambda.mail` and `- sns -> sqs.audit -> lambda.audit`. `sqs -> lambda` is drawn from the queue to the function, the way the messages go, although the Lambda service polls the queue. `lambda -> sqs` and `lambda -> sns` are a function sending messages to a queue or publishing to a topic; `ecs -> sqs`, `ecs -> sns`, `ec2 -> sqs` and `ec2 -> sns` are the same from a service or an instance in a private subnet, and leave a route to choose like its other lines out of the VPC. `s3 -> lambda`, `s3 -> sqs` and `s3 -> sns` are event notifications of a bucket. `dynamodb -> lambda` is a function invoked with the records of a table's stream, drawn from the table to the function like a queue's messages. `lambda -> eventbridge` is a function sending events to an event bus, whose rules then send them on, such as `- lambda.order -> eventbridge` with `- eventbridge -> lambda.ship` and `- eventbridge -> sqs -> lambda.bill`; from a function attached to the VPC it leaves a route to choose. A queue or a topic is not a starting point: its main flows are accepted once a main flow from a starting point reaches it, so `- sqs -> lambda -> dynamodb` alone stops with `UNSUPPORTED`. A main flow back to a part it left, such as `- user -> apigateway(http) -> lambda.a -> sqs -> lambda.a`, stops with `UNSUPPORTED` too, see below.
+
+`ecs -> secretsmanager`, `ec2 -> secretsmanager` and `lambda -> secretsmanager` are a service, an instance or a function reading a secret, drawn from the part that reads it to Secrets Manager inside the Region frame. From a part in a private subnet, including a function attached to the VPC, the line leaves a route to choose like its other lines out of the VPC, `route.ecs.secretsmanager` answered `endpoint` or `nat`; a function outside the VPC reads it without a route. Secrets Manager is not attached to a part with `--`, because an association line would not show how a private subnet reaches it. The secret Aurora keeps for its master user (`aurora -> secretsmanager`), a rotation function (`secretsmanager -> lambda`) and a KMS key on a secret (`kms -- secretsmanager`) are not drawn.
 
 Besides the list, archwire checks the following, and stops with `UNSUPPORTED` when one does not hold:
 
@@ -603,7 +609,7 @@ flows:
 {
   "versions": {
     "archwire": "0.1.0",
-    "rules": "2026.11.15"
+    "rules": "2026.11.16"
   },
   "derived": [],
   "holes": [],
@@ -635,6 +641,7 @@ flows:
         "lambda",
         "route53",
         "s3",
+        "secretsmanager",
         "securityhub",
         "securitylake",
         "sns",

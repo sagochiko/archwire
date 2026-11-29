@@ -106,12 +106,13 @@ skill はエージェントに3つのことを指示している。定義を書�
 
 ## 描ける構成
 
-- Application Load Balancer、ECS か EC2、Aurora を使う Web 構成。VPC は1つで、Availability Zone は2つか3つ
+- Application Load Balancer、ECS か EC2、Aurora を使う Web 構成。Aurora は MySQL 互換か PostgreSQL 互換かも書ける。VPC は1つで、Availability Zone は2つか3つ
 - VPC の無い API。CloudFront、S3、API Gateway、Lambda、DynamoDB、Cognito を使う
 - その2つを1つの定義に並べた形。Aurora につなぐ Lambda 関数は VPC の中に描く
 - 検出から通知への流れ。GuardDuty、Inspector、Security Hub、Config、CloudTrail から、EventBridge、SNS、Step Functions、Systems Manager へつなぐ
 - Security Lake、Athena、Glue Data Catalog を使うログ分析
 - S3 のバケットや DynamoDB のテーブルに付ける KMS のキー
+- ECS、EC2、Lambda 関数が AWS Secrets Manager から読むシークレット。VPC から出る経路は定義で選ぶ
 - CloudFront のディストリビューションに付ける Route 53。DNS は名前を引くだけで利用者の通信は通らないので、本流ではなく関連の点線で描く
 - EventBridge、SNS、SQS、Lambda、S3 のあいだのイベント。2つの関数のあいだにキューを挟む形、トピックから複数のキューに分ける形、バケットのイベント通知、DynamoDB のテーブルのストリーム、関数がイベントバスへ送るイベントなど
 - 自分から通信を始める、プライベートサブネットの EC2 インスタンス
