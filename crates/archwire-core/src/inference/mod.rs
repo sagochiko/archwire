@@ -1369,7 +1369,7 @@ mod tests {
             assert_eq!(out.diagnostics.exit_code(), 0, "{src}: {:?}", out.diagnostics.errors);
         }
         // One Secrets Manager read by ECS and by a function in the VPC, with three zones.
-        let src = "flows:\n  - user -> cloudfront -> alb -> ecs -> aurora\n  - sqs -> lambda -> aurora\n  - ecs -> sqs\n  - ecs -> secretsmanager\n  - lambda -> secretsmanager\nset:\n  azs: 3\nchoose:\n  route.ecs.sqs: endpoint\n  route.ecs.secretsmanager: endpoint\n  route.lambda.secretsmanager: nat\n";
+        let src = "flows:\n  - user -> cloudfront -> alb -> ecs -> aurora\n  - eventbridge -> sqs -> lambda -> aurora\n  - ecs -> secretsmanager\n  - lambda -> secretsmanager\nset:\n  azs: 3\nchoose:\n  route.ecs.secretsmanager: endpoint\n  route.lambda.secretsmanager: nat\n";
         let (m, d) = passes(src);
         assert!(d.holes.is_empty(), "{:?}", hole_ids(&d));
         for from in ["ecs-1a", "ecs-1c", "ecs-1d", "lambda-1a", "lambda-1c", "lambda-1d"] {
