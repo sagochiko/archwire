@@ -241,6 +241,82 @@ mod tests {
         assert_eq!(one.drawio, three.drawio);
     }
 
+    /// Every order of `items`, by Heap's algorithm.
+    fn orders(items: &[&'static str]) -> Vec<Vec<&'static str>> {
+        fn go(k: usize, a: &mut Vec<&'static str>, out: &mut Vec<Vec<&'static str>>) {
+            if k <= 1 {
+                out.push(a.clone());
+                return;
+            }
+            for i in 0..k {
+                go(k - 1, a, out);
+                if k % 2 == 0 { a.swap(i, k - 1) } else { a.swap(0, k - 1) }
+            }
+        }
+        let mut out = Vec::new();
+        go(items.len(), &mut items.to_vec(), &mut out);
+        out
+    }
+
+    /// A definition with the main lines in their order and the side lines in `side`: after the
+    /// main lines, before them, or one after each main line while they last.
+    fn with_side_lines(main: &[&str], side: &[&str], set: &str, place: usize) -> String {
+        let lines: Vec<&str> = match place {
+            0 => main.iter().chain(side).copied().collect(),
+            1 => side.iter().chain(main).copied().collect(),
+            _ => {
+                let mut l = Vec::new();
+                for k in 0..main.len().max(side.len()) {
+                    l.extend(main.get(k));
+                    l.extend(side.get(k));
+                }
+                l
+            }
+        };
+        let flows: String = lines.iter().map(|l| format!("  - {l}\n")).collect();
+        format!("flows:\n{flows}{set}")
+    }
+
+    // Fails if the order the auxiliary and association lines are written in, among themselves
+    // or around the main lines, changes the diagram.
+    #[test]
+    fn side_lines_in_any_order_give_the_same_bytes() {
+        let shapes: [(&[&str], &[&'static str], &str); 4] = [
+            (
+                &["user -> cloudfront -> alb -> ecs(fargate) -> aurora", "cloudfront -> s3", "ecs -> internet"],
+                &["cloudfront ~> cloudwatch", "alb ~> cloudwatch", "ecs ~> cloudwatch", "aurora ~> cloudwatch"],
+                "set:\n  azs: 2\n  nat: per-az\n  readers: 1\n  lang: ja\n",
+            ),
+            (
+                &["user -> cloudfront -> s3", "user -> apigateway(rest) -> lambda -> dynamodb"],
+                &["cognito -- apigateway", "lambda ~> cloudwatch", "waf -- cloudfront", "acm -- cloudfront"],
+                "set:\n  direction: right\n  lang: en\n",
+            ),
+            (
+                &["user -> cloudfront.a -> alb.web -> ecs.web -> aurora", "user -> cloudfront.b -> alb.admin -> ecs.admin"],
+                &["waf -- cloudfront.a", "waf -- cloudfront.b", "acm.a -- cloudfront.a", "route53.a -- cloudfront.a"],
+                "set:\n  azs: 3\n",
+            ),
+            (
+                &["user -> cloudfront -> alb -> ecs(fargate) -> aurora", "cloudfront -> s3", "ecs -> internet"],
+                &["ecs ~> cloudwatch", "acm.cdn -- cloudfront", "acm.alb -- alb", "waf -- alb"],
+                "",
+            ),
+        ];
+        for (main, side, set) in shapes {
+            let first = with_side_lines(main, side, set, 0);
+            let want = compile(&first).drawio.unwrap_or_else(|| panic!("no diagram for {first}"));
+            for (k, order) in orders(side).iter().enumerate() {
+                // Every order after the main lines; a few of them before or among the main lines.
+                let places: &[usize] = if k % 6 == 0 { &[0, 1, 2] } else { &[0] };
+                for &place in places {
+                    let src = with_side_lines(main, order, set, place);
+                    assert!(compile(&src).drawio.as_deref() == Some(want.as_str()), "{src}\ndraws otherwise than\n{first}");
+                }
+            }
+        }
+    }
+
     #[test]
     fn a_region_without_parts_is_not_drawn() {
         let out = compile("flows:\n  - user -> cloudfront\n");
