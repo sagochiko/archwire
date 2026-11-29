@@ -1,0 +1,7 @@
+flows:
+  - user -> cloudfront -> alb -> ecs(fargate) -> aurora
+  - ecs -> secretsmanager
+set:
+  lang: ja
+choose:
+  route.ecs.secretsmanager: endpoint

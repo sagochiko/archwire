@@ -1,0 +1,7 @@
+flows:
+  - user -> alb -> ecs -> aurora
+  - user -> apigateway(http) -> lambda -> dynamodb
+  - secretsmanager -- ecs
+  - aurora -> secretsmanager
+  - secretsmanager -> lambda
+  - kms -- secretsmanager

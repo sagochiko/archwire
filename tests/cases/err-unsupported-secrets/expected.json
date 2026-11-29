@@ -1,0 +1,44 @@
+{
+  "versions": {
+    "archwire": "0.1.0",
+    "rules": "2026.11.16"
+  },
+  "derived": [],
+  "holes": [],
+  "errors": [
+    {
+      "code": "UNSUPPORTED",
+      "at": "flows[2]",
+      "got": "secretsmanager -- ecs",
+      "allowed": [],
+      "rule": null,
+      "message": "`secretsmanager -- ecs` is not a supported connection"
+    },
+    {
+      "code": "UNSUPPORTED",
+      "at": "flows[3]",
+      "got": "aurora -> secretsmanager",
+      "allowed": [],
+      "rule": null,
+      "message": "`aurora -> secretsmanager` is not a supported connection"
+    },
+    {
+      "code": "UNSUPPORTED",
+      "at": "flows[4]",
+      "got": "secretsmanager -> lambda",
+      "allowed": [],
+      "rule": null,
+      "message": "`secretsmanager -> lambda` is not a supported connection"
+    },
+    {
+      "code": "UNSUPPORTED",
+      "at": "flows[5]",
+      "got": "kms -- secretsmanager",
+      "allowed": [],
+      "rule": null,
+      "message": "`kms -- secretsmanager` is not a supported connection"
+    }
+  ],
+  "warnings": [],
+  "notes": []
+}

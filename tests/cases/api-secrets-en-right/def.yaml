@@ -1,0 +1,5 @@
+flows:
+  - user -> apigateway(http) -> lambda -> dynamodb
+  - lambda -> secretsmanager
+set:
+  direction: right
