@@ -77,22 +77,6 @@
       "source": null
     },
     {
-      "target": "cognito",
-      "added": false,
-      "kind": "constraint",
-      "rule": "cognito-user-pool-in-one-region",
-      "reason": "Amazon Cognito user pools are each created in one AWS Region. archwire draws the user pool inside the Region frame.",
-      "source": "https://docs.aws.amazon.com/cognito/latest/developerguide/security-cognito-regional-data-considerations.html"
-    },
-    {
-      "target": "cloudwatch",
-      "added": false,
-      "kind": "default",
-      "rule": "regional-service-outside-vpc",
-      "reason": "Regional services that are not placed in a VPC subnet are drawn inside the Region frame and outside the VPC frame.",
-      "source": null
-    },
-    {
       "target": "waf",
       "added": false,
       "kind": "default",
@@ -107,6 +91,22 @@
       "rule": "cloudfront-certificate-in-us-east-1",
       "reason": "To use an AWS Certificate Manager certificate with a CloudFront distribution, the certificate is requested or imported in US East (N. Virginia) (us-east-1). archwire draws it outside the Region frame and writes us-east-1 under its name.",
       "source": "https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/cnames-and-https-requirements.html"
+    },
+    {
+      "target": "cognito",
+      "added": false,
+      "kind": "constraint",
+      "rule": "cognito-user-pool-in-one-region",
+      "reason": "Amazon Cognito user pools are each created in one AWS Region. archwire draws the user pool inside the Region frame.",
+      "source": "https://docs.aws.amazon.com/cognito/latest/developerguide/security-cognito-regional-data-considerations.html"
+    },
+    {
+      "target": "cloudwatch",
+      "added": false,
+      "kind": "default",
+      "rule": "regional-service-outside-vpc",
+      "reason": "Regional services that are not placed in a VPC subnet are drawn inside the Region frame and outside the VPC frame.",
+      "source": null
     }
   ],
   "holes": [],

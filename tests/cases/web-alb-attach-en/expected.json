@@ -101,14 +101,6 @@
       "source": null
     },
     {
-      "target": "cloudwatch",
-      "added": false,
-      "kind": "default",
-      "rule": "regional-service-outside-vpc",
-      "reason": "Regional services that are not placed in a VPC subnet are drawn inside the Region frame and outside the VPC frame.",
-      "source": null
-    },
-    {
       "target": "acm.cdn",
       "added": false,
       "kind": "constraint",
@@ -131,6 +123,14 @@
       "rule": "regional-web-acl-in-resource-region",
       "reason": "A web ACL (protection pack) and the AWS WAF resources it uses must be located in the same Region as the resources it protects, and an Application Load Balancer is one of the regional resource types AWS WAF can protect. archwire draws the web ACL attached to an Application Load Balancer inside the Region frame.",
       "source": "https://docs.aws.amazon.com/waf/latest/developerguide/how-aws-waf-works-resources.html"
+    },
+    {
+      "target": "cloudwatch",
+      "added": false,
+      "kind": "default",
+      "rule": "regional-service-outside-vpc",
+      "reason": "Regional services that are not placed in a VPC subnet are drawn inside the Region frame and outside the VPC frame.",
+      "source": null
     },
     {
       "target": "igw",
