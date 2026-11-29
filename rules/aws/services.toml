@@ -140,6 +140,14 @@ color = "#C925D1"
 label = "Amazon Aurora"
 vpc_reasons = { vpc = "aurora-cluster-in-vpc", az = ["aurora-subnet-group-two-azs"], default_azs = "default-two-azs-for-database" }
 
+[service.options.mysql]
+shape = "aurora"
+label = "Amazon Aurora MySQL"
+
+[service.options.postgresql]
+shape = "aurora"
+label = "Amazon Aurora PostgreSQL"
+
 [[service]]
 key = "s3"
 scope = "regional"
