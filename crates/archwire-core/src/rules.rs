@@ -585,7 +585,7 @@ mod tests {
             [
                 "acm", "alb", "apigateway", "athena", "aurora", "cloudfront", "cloudtrail", "cloudwatch", "cognito", "config", "dynamodb",
                 "ec2", "ecs", "eventbridge", "glue", "guardduty", "igw", "inspector", "internet", "kms", "lambda", "nat", "route53", "s3",
-                "securityhub", "securitylake", "sns", "sqs", "ssm", "stepfunctions", "user", "waf",
+                "secretsmanager", "securityhub", "securitylake", "sns", "sqs", "ssm", "stepfunctions", "user", "waf",
             ]
         );
         let alb = r.service("alb").unwrap();

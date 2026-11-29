@@ -1311,6 +1311,101 @@ mod tests {
         }
     }
 
+    // Fails if ECS, EC2 or a function attached to the VPC cannot read a secret, if such a line leaves
+    // no route to choose, if it is drawn without its label once the route is answered, if Secrets
+    // Manager is drawn anywhere but in the Region outside the VPC, or if a function outside the VPC
+    // is given a route to choose.
+    #[test]
+    fn secrets_are_read_through_a_route_to_choose_from_inside_the_vpc() {
+        let r = Rules::builtin();
+        for from in ["ecs", "ec2", "lambda"] {
+            assert_eq!(r.link(from, "secretsmanager", Main).map(|l| l.label.as_str()), Some("get_secrets"), "{from}");
+        }
+        let (en, ja) = ("Get secrets", "シークレットの取得");
+        assert_eq!((r.text("get_secrets", Lang::En).as_str(), r.text("get_secrets", Lang::Ja).as_str()), (en, ja));
+        let web = "flows:\n  - user -> cloudfront -> alb -> ecs(fargate) -> aurora\n";
+        let ec2 = "flows:\n  - user -> alb -> ec2 -> aurora\n";
+        let mix = "flows:\n  - user -> apigateway(http) -> lambda -> aurora\n";
+        for (base, from) in [(web, "ecs"), (ec2, "ec2"), (mix, "lambda")] {
+            let hole = format!("route.{from}.secretsmanager");
+            let src = format!("{base}  - {from} -> secretsmanager\n");
+            let (_, d) = run(&src);
+            assert!(d.errors.is_empty(), "{src}: {:?}", d.errors);
+            assert_eq!(hole_ids(&d), [hole.as_str()], "{src}");
+            assert_eq!(d.holes[0].choices, strings(&["endpoint", "nat"]), "{src}");
+            assert_eq!(d.exit_code(), 2, "{src}");
+            for answer in ["endpoint", "nat"] {
+                let src = format!("{src}choose:\n  {hole}: {answer}\n");
+                let (m, d) = passes(&src);
+                assert!(d.holes.is_empty(), "{src}: {:?}", hole_ids(&d));
+                assert_eq!(d.exit_code(), 0, "{src}");
+                assert_eq!(node_of(&m, "secretsmanager"), (Area::Region, None), "{src}");
+                for zone in ["1a", "1c"] {
+                    let part = format!("{from}-{zone}");
+                    assert_eq!(spot(&m, &part), (PRIVATE, Some(if zone == "1a" { 0 } else { 1 }), None), "{src}");
+                    assert!(m.edges.iter().any(|e| e.from == part && e.to == "secretsmanager" && e.label == "get_secrets"), "{src}: no {part} -> secretsmanager");
+                }
+                let nat = m.nodes.iter().any(|n| n.added && n.id.starts_with("nat-"));
+                assert_eq!(nat, answer == "nat", "{src}: {:?}", node_ids(&m));
+                for (lang, text) in [("en", en), ("ja", ja)] {
+                    let out = crate::compile(&format!("{src}set:\n  lang: {lang}\n"));
+                    assert_eq!(out.diagnostics.exit_code(), 0, "{src} {lang}: {:?}", out.diagnostics.errors);
+                    let drawio = out.drawio.unwrap_or_else(|| panic!("{src} {lang}: no diagram"));
+                    assert!(drawio.contains(&format!("value=\"{text}")), "{src} {lang}: no label {text}");
+                    assert!(drawio.contains("resIcon=mxgraph.aws4.secrets_manager"), "{src} {lang}: no Secrets Manager icon");
+                }
+            }
+        }
+        for src in [
+            "flows:\n  - user -> apigateway(http) -> lambda -> dynamodb\n  - lambda -> secretsmanager\n",
+            "flows:\n  - user -> apigateway(http) -> lambda -> dynamodb\n  - lambda -> secretsmanager\nset:\n  direction: right\n  lang: ja\n",
+        ] {
+            let (m, d) = passes(src);
+            assert!(d.holes.is_empty(), "{src}: {:?}", hole_ids(&d));
+            assert_eq!(d.exit_code(), 0, "{src}");
+            assert_eq!(label(&m, "lambda", "secretsmanager"), "get_secrets", "{src}");
+            assert_eq!(node_of(&m, "secretsmanager"), (Area::Region, None), "{src}");
+            let out = crate::compile(src);
+            assert_eq!(out.diagnostics.exit_code(), 0, "{src}: {:?}", out.diagnostics.errors);
+        }
+        // One Secrets Manager read by ECS and by a function in the VPC, with three zones.
+        let src = "flows:\n  - user -> cloudfront -> alb -> ecs -> aurora\n  - sqs -> lambda -> aurora\n  - ecs -> sqs\n  - ecs -> secretsmanager\n  - lambda -> secretsmanager\nset:\n  azs: 3\nchoose:\n  route.ecs.sqs: endpoint\n  route.ecs.secretsmanager: endpoint\n  route.lambda.secretsmanager: nat\n";
+        let (m, d) = passes(src);
+        assert!(d.holes.is_empty(), "{:?}", hole_ids(&d));
+        for from in ["ecs-1a", "ecs-1c", "ecs-1d", "lambda-1a", "lambda-1c", "lambda-1d"] {
+            assert!(m.edges.iter().any(|e| e.from == from && e.to == "secretsmanager"), "no {from} -> secretsmanager");
+        }
+    }
+
+    // Fails if Secrets Manager is accepted on a line left out on purpose: attached to a part, read by
+    // the database or the load balancer, sending to a function, given a key, or on an auxiliary flow.
+    #[test]
+    fn secrets_manager_lines_outside_the_list_stop() {
+        let r = Rules::builtin();
+        let web = "flows:\n  - user -> cloudfront -> alb -> ecs -> aurora\n";
+        let api = "flows:\n  - user -> apigateway(http) -> lambda -> dynamodb\n";
+        let stopped = [
+            (web, "secretsmanager -- ecs", "secretsmanager", "ecs", Rel::Assoc),
+            (web, "ecs -- secretsmanager", "ecs", "secretsmanager", Rel::Assoc),
+            (web, "aurora -> secretsmanager", "aurora", "secretsmanager", Main),
+            (web, "alb -> secretsmanager", "alb", "secretsmanager", Main),
+            (web, "secretsmanager -> ecs", "secretsmanager", "ecs", Main),
+            (web, "ecs ~> secretsmanager", "ecs", "secretsmanager", Aux),
+            (api, "secretsmanager -> lambda", "secretsmanager", "lambda", Main),
+            (api, "kms -- secretsmanager", "kms", "secretsmanager", Rel::Assoc),
+            (api, "apigateway -> secretsmanager", "apigateway", "secretsmanager", Main),
+            (api, "user -> secretsmanager", "user", "secretsmanager", Main),
+        ];
+        for (base, line, from, to, rel) in stopped {
+            assert!(r.link(from, to, rel).is_none(), "links.toml accepts `{line}`");
+            let src = format!("{base}  - {line}\n");
+            let (m, d) = run(&src);
+            assert!(m.is_none(), "{src}");
+            assert_eq!(first(&d), ("UNSUPPORTED", Some("flows[1]"), Some(line)), "{src}: {:?}", d.errors);
+            assert_eq!(d.errors[0].message, format!("`{line}` is not a supported connection"), "{src}");
+        }
+    }
+
     // Fails if one of the pairs with EC2 stops, gets another label, or is drawn without its label
     // in English or Japanese. EC2 starts flows of its own; the load balancer reaches it from the user.
     #[test]
@@ -2177,7 +2272,7 @@ mod tests {
         let (_, d) = run("flows:\n  - user -> cloudfrnt -> alb -> ecs(lambda)\n");
         let services = [
             "acm", "alb", "apigateway", "athena", "aurora", "cloudfront", "cloudtrail", "cloudwatch", "cognito", "config", "dynamodb",
-            "ec2", "ecs", "eventbridge", "glue", "guardduty", "inspector", "internet", "kms", "lambda", "route53", "s3", "securityhub", "securitylake",
+            "ec2", "ecs", "eventbridge", "glue", "guardduty", "inspector", "internet", "kms", "lambda", "route53", "s3", "secretsmanager", "securityhub", "securitylake",
             "sns", "sqs", "ssm", "stepfunctions", "user", "waf",
         ];
         assert_eq!(d.errors, [
