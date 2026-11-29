@@ -277,8 +277,9 @@ mod tests {
         format!("flows:\n{flows}{set}")
     }
 
-    // Fails if the order the auxiliary and association lines are written in, among themselves
-    // or around the main lines, changes the diagram.
+    // Fails if the order the auxiliary lines are written in, or where the auxiliary and
+    // association lines are written among the other lines, changes the diagram. The associations
+    // keep their order among themselves, which says where the parts attached to one part go.
     #[test]
     fn side_lines_in_any_order_give_the_same_bytes() {
         let shapes: [(&[&str], &[&'static str], &str); 4] = [
@@ -294,7 +295,7 @@ mod tests {
             ),
             (
                 &["user -> cloudfront.a -> alb.web -> ecs.web -> aurora", "user -> cloudfront.b -> alb.admin -> ecs.admin"],
-                &["waf -- cloudfront.a", "waf -- cloudfront.b", "acm.a -- cloudfront.a", "route53.a -- cloudfront.a"],
+                &["waf -- cloudfront.a", "ecs.web ~> cloudwatch", "waf -- cloudfront.b", "alb.admin ~> cloudwatch", "acm.a -- cloudfront.a"],
                 "set:\n  azs: 3\n",
             ),
             (
@@ -306,7 +307,10 @@ mod tests {
         for (main, side, set) in shapes {
             let first = with_side_lines(main, side, set, 0);
             let want = compile(&first).drawio.unwrap_or_else(|| panic!("no diagram for {first}"));
-            for (k, order) in orders(side).iter().enumerate() {
+            let assoc = |o: &[&'static str]| o.iter().copied().filter(|l| l.contains(" -- ")).collect::<Vec<_>>();
+            let kept = orders(side).into_iter().filter(|o| assoc(o) == assoc(side)).collect::<Vec<_>>();
+            assert!(kept.len() > 1, "{first}");
+            for (k, order) in kept.iter().enumerate() {
                 // Every order after the main lines; a few of them before or among the main lines.
                 let places: &[usize] = if k % 6 == 0 { &[0, 1, 2] } else { &[0] };
                 for &place in places {

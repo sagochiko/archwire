@@ -23,7 +23,7 @@ pub(crate) fn main_flow_loop_inside_subnets(def: &Definition, rules: &Rules) -> 
     links::main_flow_loops(rules, &accepted).iter().any(|lp| lp.in_subnets)
 }
 
-use crate::def::{Definition, Link, Ref};
+use crate::def::{Definition, Link, Ref, Rel};
 use crate::diag::{Diagnostics, Problem, Versions};
 use crate::model::{Area, Axis, Model, Tier};
 use crate::rules::{Lang, LinkRule, Place, Rules, Scope, Service, Subnet};
@@ -123,6 +123,7 @@ pub fn infer(def: &Definition, rules: &Rules) -> (Option<Model>, Diagnostics) {
         ..Default::default()
     };
     let Some(checked) = check(def, rules, &mut diag) else { return (None, diag) };
+    let checked = drawing_order(checked);
     let model = if checked.vpc {
         // What the rules data lacks for this definition stops it, as a rule the code names does.
         let mut errors = Vec::new();
@@ -147,6 +148,48 @@ pub fn infer(def: &Definition, rules: &Rules) -> (Option<Model>, Diagnostics) {
     };
     reasons::explain(def, rules, &model, &checked, &mut diag);
     (Some(model), diag)
+}
+
+/// The checked parts and connections in the order the model is built and explained in, which
+/// does not depend on where the auxiliary lines are written, or where the association lines are
+/// written among the other lines. Every later stage reads the model's order as its last
+/// tie-break, so lines written in another order once took other lanes and other places.
+///
+/// The main connections stay as written: the order of the main flows is the order the diagram
+/// reads. The other connections come after them, by the first place in the main connections of
+/// the end that comes first there and then of the other end (a part no main connection names
+/// comes after every part one names), then associations before auxiliary flows (an attached
+/// part takes the rank of its part first). Associations then keep the order they are written in,
+/// which says where the parts attached to one part go; auxiliary flows go by the names of their
+/// ends. The parts are those the main connections name, as they first appear there, then the
+/// others, as they first appear in the other connections in that order. Holes keep the places
+/// they were found at.
+fn drawing_order(checked: Checked<'_>) -> Checked<'_> {
+    let Checked { vpc, settings, parts, accepted, kinds, routes } = checked;
+    let (main, mut side): (Vec<_>, Vec<_>) = accepted.into_iter().enumerate().partition(|(_, (l, _))| l.rel == Rel::Main);
+    let mut names: Vec<&str> = Vec::new();
+    for (_, (l, _)) in &main {
+        for n in [l.from.name.as_str(), l.to.name.as_str()] {
+            if !names.contains(&n) {
+                names.push(n);
+            }
+        }
+    }
+    let place = |n: &str| names.iter().position(|m| *m == n).unwrap_or(usize::MAX);
+    side.sort_by_key(|&(written, (l, _))| {
+        let (a, b) = (place(&l.from.name), place(&l.to.name));
+        let assoc = l.rel == Rel::Assoc;
+        (a.min(b), a.max(b), !assoc, if assoc { written } else { 0 }, l.from.name.clone(), l.to.name.clone())
+    });
+    let accepted: Vec<_> = main.into_iter().chain(side).map(|(_, a)| a).collect();
+    let mut ordered: Vec<&Ref> = Vec::new();
+    let names = accepted.iter().flat_map(|(l, _)| [l.from.name.as_str(), l.to.name.as_str()]);
+    for r in names.filter_map(|n| parts.iter().find(|r| r.name == n)).chain(&parts) {
+        if !ordered.iter().any(|o| o.name == r.name) {
+            ordered.push(r);
+        }
+    }
+    Checked { vpc, settings, parts: ordered, accepted, kinds, routes }
 }
 
 /// Every check, in order, adding its errors to `diag`; None if any check stopped the definition.
