@@ -51,7 +51,7 @@ The other services can be written in either. In a definition with a VPC, a Lambd
 | `alb` | Application Load Balancer | | in the VPC, spanning the public subnets |
 | `ecs` | Amazon ECS | `fargate` | in the VPC, in each private subnet |
 | `ec2` | Amazon EC2 | | in the VPC, in each private subnet |
-| `aurora` | Amazon Aurora | | in the VPC, the writer and readers in the private subnets |
+| `aurora` | Amazon Aurora | `mysql`, `postgresql` | in the VPC, the writer and readers in the private subnets |
 | `s3` | Amazon S3 | | in the Region |
 | `cloudwatch` | Amazon CloudWatch | | in the Region |
 | `apigateway` | Amazon API Gateway | `http`, `rest` | in the Region |
@@ -75,7 +75,7 @@ The other services can be written in either. In a definition with a VPC, a Lambd
 
 The Internet Gateway and the NAT gateways are added by archwire and cannot be written. Writing `nat` is `UNKNOWN_SERVICE`.
 
-A kind is written once or on every mention of the part. `ecs(fargate)` on one line and plain `ecs` on another are the same part, and both get the kind. Two different kinds for one part are the error `CONFLICTING_OPTION`. `fargate` changes the icon's label to Amazon ECS (Fargate). `http` and `rest` change the label of API Gateway to Amazon API Gateway with HTTP API or REST API on the next line. Leaving out the kind of `apigateway` leaves a hole, see [The kind of API Gateway](#the-kind-of-api-gateway).
+A kind is written once or on every mention of the part. `ecs(fargate)` on one line and plain `ecs` on another are the same part, and both get the kind. Two different kinds for one part are the error `CONFLICTING_OPTION`. `fargate` changes the icon's label to Amazon ECS (Fargate). `mysql` and `postgresql` change the name of the Aurora writer and readers to Amazon Aurora MySQL or Amazon Aurora PostgreSQL; the icon, the place and the lines stay those of plain `aurora`, which can still be written without a kind. `http` and `rest` change the label of API Gateway to Amazon API Gateway with HTTP API or REST API on the next line. Leaving out the kind of `apigateway` leaves a hole, see [The kind of API Gateway](#the-kind-of-api-gateway).
 
 A certificate used with CloudFront lives in US East (N. Virginia), whatever Region the diagram shows, so archwire draws `acm` outside the Region frame with `us-east-1` on the line under its name, and records the reason with its AWS source.
 
@@ -603,7 +603,7 @@ flows:
 {
   "versions": {
     "archwire": "0.1.0",
-    "rules": "2026.11.14"
+    "rules": "2026.11.15"
   },
   "derived": [],
   "holes": [],
