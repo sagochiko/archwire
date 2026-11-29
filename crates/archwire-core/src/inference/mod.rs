@@ -2261,10 +2261,28 @@ mod tests {
         }
     }
 
+    /// The cells of a diagram without their geometry: what is drawn, where it hangs and how it is
+    /// styled, but not the coordinates and the side of its line a label sits on, which move with
+    /// the width of a name.
+    fn without_geometry(drawio: &str) -> String {
+        let mut out = String::new();
+        let mut rest = drawio;
+        while let Some(start) = rest.find("<mxGeometry") {
+            out.push_str(&rest[..start]);
+            let tail = &rest[start..];
+            let open_end = tail.find('>').unwrap();
+            rest = if tail[..open_end].ends_with('/') { &tail[open_end + 1..] } else { &tail[tail.find("</mxGeometry>").unwrap() + "</mxGeometry>".len()..] };
+        }
+        out.push_str(rest);
+        ["align=left;spacingLeft=6;", "align=right;spacingRight=6;"].iter().fold(out, |out, side| out.replace(side, "align=SIDE;"))
+    }
+
     // Fails if an Aurora engine changes anything but the name of the writer and the readers: the
-    // diagram with `aurora(mysql)` or `aurora(postgresql)` must be the diagram of plain `aurora`
-    // with the name replaced, in both languages, with two and three zones, from ECS, EC2 or a
-    // function, and the report must be the same.
+    // diagram with `aurora(mysql)` or `aurora(postgresql)` must have the cells, shapes, lines,
+    // labels and reasons of plain `aurora` with the name replaced, in both languages, with two and
+    // three zones, from ECS, EC2 or a function, and the report, notes included, must be the same.
+    // The coordinates, and the side of a line its label sits on, may move with the room the longer
+    // name takes, as they do for a named part.
     #[test]
     fn an_aurora_engine_changes_only_the_name() {
         let bases = [
@@ -2289,7 +2307,7 @@ mod tests {
                     assert!(drawio.contains(&format!("label=\"{name}&#xa;Writer\"")), "{base} {lang} {kind}: no writer named {name}");
                     assert!(drawio.contains(&format!("label=\"{name}&#xa;Reader\"")), "{base} {lang} {kind}: no reader named {name}");
                     assert!(!drawio.contains("label=\"Amazon Aurora&#xa;"), "{base} {lang} {kind}: a plain Aurora name is left");
-                    assert_eq!(drawio.replace(name, "Amazon Aurora"), plain, "{base} {lang} {kind}: more than the name changed");
+                    assert_eq!(without_geometry(&drawio.replace(name, "Amazon Aurora")), without_geometry(&plain), "{base} {lang} {kind}: more than the name changed");
                     assert_eq!(report, plain_report, "{base} {lang} {kind}");
                 }
             }
