@@ -1,0 +1,4 @@
+flows:
+  - user -> cloudfront -> alb -> ecs(fargate) -> aurora(mysql)
+  - cloudfront -> s3
+  - ecs ~> cloudwatch
