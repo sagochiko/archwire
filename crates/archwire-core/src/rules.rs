@@ -591,6 +591,12 @@ mod tests {
         let alb = r.service("alb").unwrap();
         assert_eq!((alb.scope, alb.subnet, alb.place), (Scope::Vpc, Some(Subnet::Public), Place::Span));
         assert_eq!(r.service("ecs").unwrap().options["fargate"].shape, "fargate");
+        let aurora = r.service("aurora").unwrap();
+        assert_eq!(aurora.options.keys().collect::<Vec<_>>(), ["mysql", "postgresql"]);
+        for (kind, label) in [("mysql", "Amazon Aurora MySQL"), ("postgresql", "Amazon Aurora PostgreSQL")] {
+            assert_eq!((aurora.options[kind].shape.as_str(), aurora.options[kind].label.as_str()), ("aurora", label));
+        }
+        assert!(!aurora.kind_hole);
         assert_eq!(r.text("public_subnet", Lang::Ja), "パブリックサブネット");
         assert_eq!(r.text("public_subnet", Lang::En), "Public subnet");
         assert!(!r.version.is_empty());

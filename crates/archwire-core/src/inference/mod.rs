@@ -2261,6 +2261,60 @@ mod tests {
         }
     }
 
+    // Fails if an Aurora engine changes anything but the name of the writer and the readers: the
+    // diagram with `aurora(mysql)` or `aurora(postgresql)` must be the diagram of plain `aurora`
+    // with the name replaced, in both languages, with two and three zones, from ECS, EC2 or a
+    // function, and the report must be the same.
+    #[test]
+    fn an_aurora_engine_changes_only_the_name() {
+        let bases = [
+            "flows:\n  - user -> cloudfront -> alb -> ecs(fargate) -> AURORA\n  - cloudfront -> s3\n",
+            "flows:\n  - user -> alb -> ec2 -> AURORA\nset:\n  azs: 3\n",
+            "flows:\n  - user -> apigateway(http) -> lambda -> AURORA\n  - lambda -> dynamodb\nchoose:\n  route.lambda.dynamodb: nat\n",
+            "flows:\n  - user -> cloudfront -> alb -> ecs -> AURORA\nset:\n  direction: right\n  azs: 3\n",
+        ];
+        for base in bases {
+            for lang in ["en", "ja"] {
+                let with_lang = |aurora: &str| {
+                    let src = base.replace("AURORA", aurora);
+                    let src = if src.contains("set:\n") { src.replace("set:\n", &format!("set:\n  lang: {lang}\n")) } else { format!("{src}set:\n  lang: {lang}\n") };
+                    let out = crate::compile(&src);
+                    assert_eq!(out.diagnostics.exit_code(), 0, "{src}: {:?}", out.diagnostics.errors);
+                    (out.drawio.unwrap_or_else(|| panic!("{src}: no diagram")), out.diagnostics.to_json())
+                };
+                let (plain, plain_report) = with_lang("aurora");
+                assert!(plain.contains("label=\"Amazon Aurora&#xa;Writer\""), "{base} {lang}");
+                for (kind, name) in [("mysql", "Amazon Aurora MySQL"), ("postgresql", "Amazon Aurora PostgreSQL")] {
+                    let (drawio, report) = with_lang(&format!("aurora({kind})"));
+                    assert!(drawio.contains(&format!("label=\"{name}&#xa;Writer\"")), "{base} {lang} {kind}: no writer named {name}");
+                    assert!(drawio.contains(&format!("label=\"{name}&#xa;Reader\"")), "{base} {lang} {kind}: no reader named {name}");
+                    assert!(!drawio.contains("label=\"Amazon Aurora&#xa;"), "{base} {lang} {kind}: a plain Aurora name is left");
+                    assert_eq!(drawio.replace(name, "Amazon Aurora"), plain, "{base} {lang} {kind}: more than the name changed");
+                    assert_eq!(report, plain_report, "{base} {lang} {kind}");
+                }
+            }
+        }
+    }
+
+    // Fails if Aurora accepts a kind it does not have, lists other kinds, or takes two engines for one part.
+    #[test]
+    fn an_aurora_engine_outside_the_list_or_twice_stops() {
+        let (m, d) = run("flows:\n  - user -> alb -> ecs -> aurora(oracle)\n");
+        assert!(m.is_none());
+        assert_eq!(d.errors, [bad("UNKNOWN_OPTION", "flows[0][3]", "oracle", &["mysql", "postgresql"], "`aurora` has no kind `oracle`")]);
+        let out = crate::compile("flows:\n  - user -> alb -> ecs -> aurora(mysql)\n  - lambda -> aurora(postgresql)\n");
+        assert!(out.drawio.is_none());
+        let e = &out.diagnostics.errors;
+        assert_eq!((e[0].code.as_str(), e[0].at.as_deref(), e[0].allowed.clone()), ("CONFLICTING_OPTION", Some("flows[1][1]"), strings(&["mysql"])), "{e:?}");
+        for line in ["user -> alb -> ecs -> aurora(mysql)\n  - lambda -> aurora", "user -> alb -> ecs -> aurora\n  - lambda -> aurora(mysql)"] {
+            let src = format!("flows:\n  - {line}\n  - user -> apigateway(http) -> lambda\n");
+            let out = crate::compile(&src);
+            assert_eq!(out.diagnostics.exit_code(), 0, "{src}: {:?}", out.diagnostics.errors);
+            let drawio = out.drawio.unwrap();
+            assert!(drawio.contains("label=\"Amazon Aurora MySQL&#xa;Writer\"") && !drawio.contains("label=\"Amazon Aurora&#xa;"), "{src}");
+        }
+    }
+
     // Fails if the label a connection gives per kind of its target is dropped in a definition with a VPC.
     #[test]
     fn a_kind_gives_its_label_with_a_vpc_too() {
