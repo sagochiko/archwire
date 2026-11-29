@@ -592,3 +592,21 @@ from = "ec2"
 to = "sns"
 rel = "main"
 label = "publish"
+
+[[link]]
+from = "ecs"
+to = "secretsmanager"
+rel = "main"
+label = "get_secrets"
+
+[[link]]
+from = "ec2"
+to = "secretsmanager"
+rel = "main"
+label = "get_secrets"
+
+[[link]]
+from = "lambda"
+to = "secretsmanager"
+rel = "main"
+label = "get_secrets"

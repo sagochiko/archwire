@@ -345,3 +345,12 @@ icon = "service"
 shape = "sqs"
 color = "#E7157B"
 label = "Amazon SQS"
+
+[[service]]
+key = "secretsmanager"
+scope = "regional"
+place = "single"
+icon = "service"
+shape = "secrets_manager"
+color = "#DD344C"
+label = "AWS Secrets Manager"

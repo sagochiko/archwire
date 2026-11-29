@@ -156,6 +156,10 @@ ja = "テーブル定義"
 en = "Encryption key"
 ja = "暗号化キー"
 
+[get_secrets]
+en = "Get secrets"
+ja = "シークレットの取得"
+
 [alias_record]
 en = "Alias record"
 ja = "エイリアスレコード"
