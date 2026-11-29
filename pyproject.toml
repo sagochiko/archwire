@@ -22,5 +22,13 @@ Repository = "https://github.com/sagochiko/archwire"
 [tool.maturin]
 bindings = "bin"
 manifest-path = "crates/archwire/Cargo.toml"
-# The built-in rules are read from outside the crates at compile time.
-include = [{ path = "rules/aws/*.toml", format = "sdist" }]
+# The built-in rules are read from outside the crates at compile time. The rest is what
+# cargo test --workspace reads: the cases, the documents and the files they link to.
+include = [
+    { path = "rules/aws/*.toml", format = "sdist" },
+    { path = "tests/cases/**/*", format = "sdist" },
+    { path = "docs/**/*", format = "sdist" },
+    { path = "assets/*.png", format = "sdist" },
+    { path = "README.ja.md", format = "sdist" },
+    { path = "CONTRIBUTING.md", format = "sdist" },
+]

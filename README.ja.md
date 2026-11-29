@@ -1,6 +1,6 @@
 # archwire
 
-[English](README.md)
+[English](https://github.com/sagochiko/archwire/blob/main/README.md)
 
 archwire は、サービスどうしのつながりを短く書いた定義から、AWS の構成図を draw.io の形式で組み立てる。AI ではなく規則で動く。同じ定義を同じ版の archwire と同じ規則のデータで変換すれば、macOS でも Linux でも1バイトも違わない同じ図が出る。
 
@@ -26,9 +26,9 @@ archwire compile web.yaml -o web.drawio
 
 コマンドは `web.drawio` を書き出し、JSON のレポートを表示し、終了コード0で終わる。図はこうなる。
 
-![archwire が web.yaml から書き出す図。上から順に、利用者、CloudFront があり、東京リージョンの枠の中に VPC がある。VPC の上端に Internet Gateway があり、2つの Availability Zone が横に並び、それぞれのパブリックサブネットに NAT gateway がある。ゾーンの境目に Application Load Balancer、プライベートサブネットに ECS と Aurora があり、VPC の右に S3 と CloudWatch がある](assets/web-2az.png)
+![archwire が web.yaml から書き出す図。上から順に、利用者、CloudFront があり、東京リージョンの枠の中に VPC がある。VPC の上端に Internet Gateway があり、2つの Availability Zone が横に並び、それぞれのパブリックサブネットに NAT gateway がある。ゾーンの境目に Application Load Balancer、プライベートサブネットに ECS と Aurora があり、VPC の右に S3 と CloudWatch がある](https://raw.githubusercontent.com/sagochiko/archwire/main/assets/web-2az.png)
 
-VPC、Internet Gateway、サブネット、2つ目の Availability Zone、NAT gateway、Aurora のライターとリーダーは、どれも定義に書いていない。archwire がそれらを足し、それぞれの理由をレポートと `.drawio` ファイルの中の部品に入れる。ファイルは draw.io で開いて見たり直したりできる。VPC の無い API、VPC に入る関数などの例は [Examples](docs/examples.md) にある（英語）。
+VPC、Internet Gateway、サブネット、2つ目の Availability Zone、NAT gateway、Aurora のライターとリーダーは、どれも定義に書いていない。archwire がそれらを足し、それぞれの理由をレポートと `.drawio` ファイルの中の部品に入れる。ファイルは draw.io で開いて見たり直したりできる。VPC の無い API、VPC に入る関数などの例は [Examples](https://github.com/sagochiko/archwire/blob/main/docs/examples.md) にある（英語）。
 
 ## インストール
 
@@ -91,11 +91,11 @@ archwire compile web.yaml -o web.drawio
 archwire list > list.json
 ```
 
-定義の書き方と穴ごとの答え方は [Writing a definition](docs/definition.md) にある。レポートの項目、図に入る理由、`list` の出す項目は [Reading the report](docs/report.md) にある（どちらも英語）。
+定義の書き方と穴ごとの答え方は [Writing a definition](https://github.com/sagochiko/archwire/blob/main/docs/definition.md) にある。レポートの項目、図に入る理由、`list` の出す項目は [Reading the report](https://github.com/sagochiko/archwire/blob/main/docs/report.md) にある（どちらも英語）。
 
 ## Claude Code から使う
 
-[`skills/archwire`](skills/archwire/SKILL.md) は Claude Code の skill。入れておくと、構成を言葉で伝えるだけで、エージェントが定義を書き、変換し、図を見せる。フォルダを skill の置き場にコピーする。
+[`skills/archwire`](https://github.com/sagochiko/archwire/blob/main/skills/archwire/SKILL.md) は Claude Code の skill。入れておくと、構成を言葉で伝えるだけで、エージェントが定義を書き、変換し、図を見せる。フォルダを skill の置き場にコピーする。
 
 ```sh
 git clone https://github.com/sagochiko/archwire.git
@@ -116,24 +116,24 @@ skill はエージェントに3つのことを指示している。定義を書�
 - EventBridge、SNS、SQS、Lambda、S3 のあいだのイベント。2つの関数のあいだにキューを挟む形、トピックから複数のキューに分ける形、バケットのイベント通知、DynamoDB のテーブルのストリーム、関数がイベントバスへ送るイベントなど
 - 自分から通信を始める、プライベートサブネットの EC2 インスタンス
 
-1つの図に描ける VPC は1つまで。リージョンは `ap-northeast-1` で、この版ではほかを選べない。ラベルは英語で、`set` の下に `lang: ja` と書けば日本語になる。図は上から下へ流れ、`direction: right` と書けば左から右へ流れる。サービスと設定の一覧は [Writing a definition](docs/definition.md#services) にある。
+1つの図に描ける VPC は1つまで。リージョンは `ap-northeast-1` で、この版ではほかを選べない。ラベルは英語で、`set` の下に `lang: ja` と書けば日本語になる。図は上から下へ流れ、`direction: right` と書けば左から右へ流れる。サービスと設定の一覧は [Writing a definition](https://github.com/sagochiko/archwire/blob/main/docs/definition.md#services) にある。
 
 ## 制限
 
-archwire は、この版が対応するサービスとつながりの範囲に入っているかを検査する。受け付けるのは [Which connections are accepted](docs/definition.md#which-connections-are-accepted) に並べたつながりだけで、それ以外は `UNSUPPORTED` で止まる。
+archwire は、この版が対応するサービスとつながりの範囲に入っているかを検査する。受け付けるのは [Which connections are accepted](https://github.com/sagochiko/archwire/blob/main/docs/definition.md#which-connections-are-accepted) に並べたつながりだけで、それ以外は `UNSUPPORTED` で止まる。
 
-込み合った図では、アイコン、ラベル、ほかの線を避けきれない線が出ることがある。図は書き出し、そうした線をレポートの注記で1本ずつ名指しする。ある数を超えると、配置が `LAYOUT_FAILED` で止まる。1つのロードバランサーの先に置けるサービスの数のような測った数と、この版で描かないものは [Limits](docs/limits.md) にある。
+込み合った図では、アイコン、ラベル、ほかの線を避けきれない線が出ることがある。図は書き出し、そうした線をレポートの注記で1本ずつ名指しする。ある数を超えると、配置が `LAYOUT_FAILED` で止まる。1つのロードバランサーの先に置けるサービスの数のような測った数と、この版で描かないものは [Limits](https://github.com/sagochiko/archwire/blob/main/docs/limits.md) にある。
 
 変換が通ったというのは、この規則の範囲で矛盾が無いという意味にとどまる。その構成が AWS で動くことは保証しない。
 
 ## 文書と開発への参加
 
-- [Writing a definition](docs/definition.md)、[Reading the report](docs/report.md)、[Examples](docs/examples.md)、[Limits](docs/limits.md)、[Rules](docs/rules.md)
-- テスト、図の検査、問題の報告の仕方は [Contributing](CONTRIBUTING.md) にある
+- [Writing a definition](https://github.com/sagochiko/archwire/blob/main/docs/definition.md)、[Reading the report](https://github.com/sagochiko/archwire/blob/main/docs/report.md)、[Examples](https://github.com/sagochiko/archwire/blob/main/docs/examples.md)、[Limits](https://github.com/sagochiko/archwire/blob/main/docs/limits.md)、[Rules](https://github.com/sagochiko/archwire/blob/main/docs/rules.md)
+- テスト、図の検査、問題の報告の仕方は [Contributing](https://github.com/sagochiko/archwire/blob/main/CONTRIBUTING.md) にある
 - [Issues](https://github.com/sagochiko/archwire/issues)
 
 ## ライセンス
 
-Apache License 2.0。[LICENSE](LICENSE) を参照。スタイルの文字列、色、図形の名前の一部の出どころは [NOTICE](NOTICE) にある。
+Apache License 2.0。[LICENSE](https://github.com/sagochiko/archwire/blob/main/LICENSE) を参照。スタイルの文字列、色、図形の名前の一部の出どころは [NOTICE](https://github.com/sagochiko/archwire/blob/main/NOTICE) にある。
 
 archwire は AWS の公式ツールではなく、Amazon Web Services とは提携していない。

@@ -1,6 +1,6 @@
 # archwire
 
-[日本語](README.ja.md)
+[日本語](https://github.com/sagochiko/archwire/blob/main/README.ja.md)
 
 archwire turns a short definition of how services connect into a draw.io diagram of an AWS architecture. It works by rules, not by an AI. The same definition, compiled by the same version of archwire with the same rules data, gives the same diagram, byte for byte, on macOS and Linux.
 
@@ -26,9 +26,9 @@ archwire compile web.yaml -o web.drawio
 
 The command writes `web.drawio`, prints a JSON report, and exits with 0. This is the diagram:
 
-![The diagram archwire writes for web.yaml, from top to bottom: users, CloudFront, and inside the Tokyo Region frame a VPC with the Internet Gateway at its top, two Availability Zones side by side with a NAT gateway in each public subnet, the Application Load Balancer on the border between the zones, ECS and Aurora in the private subnets, and S3 and CloudWatch to the right of the VPC](assets/web-2az.png)
+![The diagram archwire writes for web.yaml, from top to bottom: users, CloudFront, and inside the Tokyo Region frame a VPC with the Internet Gateway at its top, two Availability Zones side by side with a NAT gateway in each public subnet, the Application Load Balancer on the border between the zones, ECS and Aurora in the private subnets, and S3 and CloudWatch to the right of the VPC](https://raw.githubusercontent.com/sagochiko/archwire/main/assets/web-2az.png)
 
-The VPC, the Internet Gateway, the subnets, the second Availability Zone, the NAT gateways and the Aurora writer and reader are not in the definition. archwire adds them, and each has a reason in the report and on the part in the `.drawio` file. Open the file in draw.io to look at it or edit it. An API without a VPC, a function in a VPC, and more are in [Examples](docs/examples.md).
+The VPC, the Internet Gateway, the subnets, the second Availability Zone, the NAT gateways and the Aurora writer and reader are not in the definition. archwire adds them, and each has a reason in the report and on the part in the `.drawio` file. Open the file in draw.io to look at it or edit it. An API without a VPC, a function in a VPC, and more are in [Examples](https://github.com/sagochiko/archwire/blob/main/docs/examples.md).
 
 ## Install
 
@@ -91,11 +91,11 @@ archwire compile web.yaml -o web.drawio
 archwire list > list.json
 ```
 
-How to write a definition and answer each hole is in [Writing a definition](docs/definition.md). The report's fields, the reasons stored in the diagram and the fields of `list` are in [Reading the report](docs/report.md).
+How to write a definition and answer each hole is in [Writing a definition](https://github.com/sagochiko/archwire/blob/main/docs/definition.md). The report's fields, the reasons stored in the diagram and the fields of `list` are in [Reading the report](https://github.com/sagochiko/archwire/blob/main/docs/report.md).
 
 ## Use from Claude Code
 
-[`skills/archwire`](skills/archwire/SKILL.md) is a skill for Claude Code. With it, you describe an architecture in your own words, and the agent writes the definition, compiles it and shows the diagram. Copy the folder into your skills folder:
+[`skills/archwire`](https://github.com/sagochiko/archwire/blob/main/skills/archwire/SKILL.md) is a skill for Claude Code. With it, you describe an architecture in your own words, and the agent writes the definition, compiles it and shows the diagram. Copy the folder into your skills folder:
 
 ```sh
 git clone https://github.com/sagochiko/archwire.git
@@ -116,24 +116,24 @@ The skill tells the agent to read `archwire list` before writing, to ask you whe
 - Events between EventBridge, SNS, SQS, Lambda and S3, such as a queue between two functions, a topic fanned out to queues, event notifications from a bucket, the stream of a DynamoDB table, or events a function sends to an event bus
 - EC2 instances in private subnets that start flows of their own
 
-A diagram has at most one VPC. The Region is `ap-northeast-1`, the only one in this version. Labels are in English, or in Japanese with `lang: ja` under `set`. Diagrams run from top to bottom, or from left to right with `direction: right`. Every service and setting is listed in [Writing a definition](docs/definition.md#services).
+A diagram has at most one VPC. The Region is `ap-northeast-1`, the only one in this version. Labels are in English, or in Japanese with `lang: ja` under `set`. Diagrams run from top to bottom, or from left to right with `direction: right`. Every service and setting is listed in [Writing a definition](https://github.com/sagochiko/archwire/blob/main/docs/definition.md#services).
 
 ## Limitations
 
-archwire checks the services and connections against what this version supports. Only the connections listed in [Which connections are accepted](docs/definition.md#which-connections-are-accepted) are accepted, and anything else stops with `UNSUPPORTED`.
+archwire checks the services and connections against what this version supports. Only the connections listed in [Which connections are accepted](https://github.com/sagochiko/archwire/blob/main/docs/definition.md#which-connections-are-accepted) are accepted, and anything else stops with `UNSUPPORTED`.
 
-A crowded diagram can have lines that cannot avoid every icon, label and other line. The diagram is still written, and the report has a note naming each such line. Past a point, the layout stops with `LAYOUT_FAILED`. The measured counts, such as how many services one load balancer takes, and what this version does not draw are in [Limits](docs/limits.md).
+A crowded diagram can have lines that cannot avoid every icon, label and other line. The diagram is still written, and the report has a note naming each such line. Past a point, the layout stops with `LAYOUT_FAILED`. The measured counts, such as how many services one load balancer takes, and what this version does not draw are in [Limits](https://github.com/sagochiko/archwire/blob/main/docs/limits.md).
 
 A diagram that compiles is consistent under these rules. It does not mean the architecture is guaranteed to work in AWS.
 
 ## Documentation and contributing
 
-- [Writing a definition](docs/definition.md), [Reading the report](docs/report.md), [Examples](docs/examples.md), [Limits](docs/limits.md), [Rules](docs/rules.md)
-- [Contributing](CONTRIBUTING.md), for the tests, the diagram checks, and how to report a problem
+- [Writing a definition](https://github.com/sagochiko/archwire/blob/main/docs/definition.md), [Reading the report](https://github.com/sagochiko/archwire/blob/main/docs/report.md), [Examples](https://github.com/sagochiko/archwire/blob/main/docs/examples.md), [Limits](https://github.com/sagochiko/archwire/blob/main/docs/limits.md), [Rules](https://github.com/sagochiko/archwire/blob/main/docs/rules.md)
+- [Contributing](https://github.com/sagochiko/archwire/blob/main/CONTRIBUTING.md), for the tests, the diagram checks, and how to report a problem
 - [Issues](https://github.com/sagochiko/archwire/issues)
 
 ## License
 
-Apache License 2.0, see [LICENSE](LICENSE). Where some of the style strings, colors and shape names come from is in [NOTICE](NOTICE).
+Apache License 2.0, see [LICENSE](https://github.com/sagochiko/archwire/blob/main/LICENSE). Where some of the style strings, colors and shape names come from is in [NOTICE](https://github.com/sagochiko/archwire/blob/main/NOTICE).
 
 archwire is not an official AWS tool and is not affiliated with Amazon Web Services.
