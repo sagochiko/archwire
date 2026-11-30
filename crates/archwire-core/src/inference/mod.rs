@@ -99,7 +99,7 @@ struct Checked<'a> {
     settings: Settings,
     parts: Vec<&'a Ref>,
     accepted: Vec<(&'a Link, &'a LinkRule)>,
-    /// Kind holes, answered or not, in the order the parts first appear.
+    /// Kind holes, answered or not, in the order the parts are drawn in.
     kinds: Vec<(String, &'a Ref)>,
     /// Route holes, answered or not, with the line each is on, in the order written.
     routes: Vec<(String, &'a Link)>,
@@ -123,7 +123,6 @@ pub fn infer(def: &Definition, rules: &Rules) -> (Option<Model>, Diagnostics) {
         ..Default::default()
     };
     let Some(checked) = check(def, rules, &mut diag) else { return (None, diag) };
-    let checked = drawing_order(checked);
     let model = if checked.vpc {
         // What the rules data lacks for this definition stops it, as a rule the code names does.
         let mut errors = Vec::new();
@@ -162,10 +161,10 @@ pub fn infer(def: &Definition, rules: &Rules) -> (Option<Model>, Diagnostics) {
 /// part takes the rank of its part first). Associations then keep the order they are written in,
 /// which says where the parts attached to one part go; auxiliary flows go by the names of their
 /// ends. The parts are those the main connections name, as they first appear there, then the
-/// others, as they first appear in the other connections in that order. Holes keep the places
-/// they were found at.
-fn drawing_order(checked: Checked<'_>) -> Checked<'_> {
-    let Checked { vpc, settings, parts, accepted, kinds, routes } = checked;
+/// others, as they first appear in the other connections in that order. The kind holes follow the
+/// order of the parts, so they do not depend on those lines either. Every hole keeps the place
+/// it was found at.
+fn drawing_order<'a>(parts: Vec<&'a Ref>, accepted: Vec<(&'a Link, &'a LinkRule)>) -> (Vec<&'a Ref>, Vec<(&'a Link, &'a LinkRule)>) {
     let (main, mut side): (Vec<_>, Vec<_>) = accepted.into_iter().enumerate().partition(|(_, (l, _))| l.rel == Rel::Main);
     let mut names: Vec<&str> = Vec::new();
     for (_, (l, _)) in &main {
@@ -189,7 +188,7 @@ fn drawing_order(checked: Checked<'_>) -> Checked<'_> {
             ordered.push(r);
         }
     }
-    Checked { vpc, settings, parts: ordered, accepted, kinds, routes }
+    (ordered, accepted)
 }
 
 /// Every check, in order, adding its errors to `diag`; None if any check stopped the definition.
@@ -209,6 +208,7 @@ fn check<'a>(def: &'a Definition, rules: &'a Rules, diag: &mut Diagnostics) -> O
     let settings = check_settings(def, vpc, errors);
     let parts = links::parts(def);
     let accepted = if names_ok { links::check_links(def, rules, &parts, errors) } else { Vec::new() };
+    let (parts, accepted) = drawing_order(parts, accepted);
     let kinds = links::kind_holes(rules, &parts);
     let routes = links::route_holes(def, rules, &accepted);
     links::check_choices(def, rules, &kinds, &routes, errors);

@@ -37,7 +37,7 @@ The fields come in this order: `versions`, `derived`, `holes`, `errors`, `warnin
 
 A constraint comes from AWS documentation. A default is archwire's own choice for something the definition did not say, such as using two Availability Zones or placing ECS in private subnets. A default is not an AWS requirement. The report and the diagram both say which is which.
 
-`holes` lists the decisions the connections alone cannot make. Each has the hole id (`hole`), the place in the definition (`at`), what is needed (`need`) and the `choices`. How to answer them is in [choose](definition.md#choose) and [The kind of API Gateway](definition.md#the-kind-of-api-gateway).
+`holes` lists the decisions the connections alone cannot make. Each has the hole id (`hole`), the place in the definition (`at`), what is needed (`need`) and the `choices`. How to answer them is in [choose](definition.md#choose) and [The kind of API Gateway](definition.md#the-kind-of-api-gateway). The holes of kinds come first, in the order the parts are drawn in, which does not change with where the `~>` and `--` lines are written; the holes of routes follow, in the order of the `->` lines.
 
 `errors` lists what stopped the compile, each with a `code`, the place `at`, the value `got`, the values `allowed` where there is a fixed list, the `rule`, and a `message`. The `rule` field is `null`, except for `TOO_MANY_ATTACHED`, where it names the rule the definition breaks. The codes are listed in [Errors](definition.md#errors).
 

@@ -385,7 +385,7 @@ fn check_limits(accepted: &[(&Link, &LinkRule)], errors: &mut Vec<Problem>) {
 }
 
 /// A part of a service that needs a kind and is written without one is a hole, in the order
-/// the parts first appear.
+/// the parts are drawn in, as the connections order them.
 pub(super) fn kind_holes<'a>(rules: &Rules, parts: &[&'a Ref]) -> Vec<(String, &'a Ref)> {
     parts
         .iter()
