@@ -491,6 +491,18 @@ mod tests {
         assert!(got.iter().any(|e| e.code == "LAYOUT_FAILED" && e.got.as_deref().is_some_and(|g| g.contains("az-1a"))), "{got:?}");
     }
 
+    // Fails if the check does not see a part outside the VPC whose icon comes into the VPC's frame.
+    #[test]
+    fn check_finds_a_part_outside_the_vpc_over_its_frame() {
+        let got = web_broken(|p| {
+            let vpc = frame_rect(p, VPC_FRAME);
+            let i = icon_mut(&mut p.layout, "s3");
+            assert!(i.rect.x >= vpc.x + vpc.w, "{i:?} {vpc:?}");
+            i.rect.x = vpc.x + vpc.w - 30;
+        });
+        assert!(says(&got, "s3", "staying out of the VPC's frame"), "{got:?}");
+    }
+
     // Fails if the check does not see two lines on one height in a band.
     #[test]
     fn check_finds_two_tracks_too_close() {
