@@ -4,7 +4,7 @@
 
 archwire turns a short definition of how services connect into a draw.io diagram of an AWS architecture. It works by rules, not by an AI. The same definition, compiled by the same version of archwire with the same rules data, gives the same diagram, byte for byte, on macOS and Linux.
 
-Every part or setting archwire adds on its own carries a reason, in the report and in the diagram. Where a setting is left out, archwire uses its default and says so. Where the connections alone cannot decide the architecture, archwire does not pick: it returns a hole in the report for you to answer in the definition. This is version 0.1.0.
+Every part or setting archwire adds on its own carries a reason, in the report and in the diagram. Where a setting is left out, archwire uses its default and says so. Where the connections alone cannot decide the architecture, archwire does not pick: it returns a hole in the report for you to answer in the definition. This is version 0.1.1.
 
 ## Example
 

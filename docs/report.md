@@ -109,4 +109,4 @@ The fields come in this order: `versions`, `services`, `links`, `settings`. `ver
 
 ## Compatibility
 
-This page describes the report of archwire 0.1.0. A report says which archwire and which rules data produced it in `versions`, so compare those first when two reports for one definition differ. A new version of the rules data can change the reasons, the labels and the diagram for the same definition.
+This page describes the report of archwire 0.1.1. A report says which archwire and which rules data produced it in `versions`, so compare those first when two reports for one definition differ. A new version of the rules data can change the reasons, the labels and the diagram for the same definition.

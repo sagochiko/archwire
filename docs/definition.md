@@ -608,7 +608,7 @@ flows:
 ```json
 {
   "versions": {
-    "archwire": "0.1.0",
+    "archwire": "0.1.1",
     "rules": "2026.11.16"
   },
   "derived": [],
