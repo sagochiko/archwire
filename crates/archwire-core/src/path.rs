@@ -194,7 +194,7 @@ fn channels(mut edges: Vec<i32>, lanes: Lanes) -> Vec<i32> {
             if gap >= WIDE_GAP {
                 out.extend([mid - LANE, mid + LANE]);
                 let mut k = 2;
-                while lanes == Lanes::Dense && mid + k * LANE <= w[1] - WIDE_GAP / 2 {
+                while lanes == Lanes::Dense && mid - k * LANE >= w[0] + WIDE_GAP / 2 && mid + k * LANE <= w[1] - WIDE_GAP / 2 {
                     out.extend([mid - k * LANE, mid + k * LANE]);
                     k += 1;
                 }

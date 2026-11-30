@@ -185,7 +185,7 @@ impl Ctx<'_> {
 /// `candidates`. Reads only frames and icons the layout has.
 ///
 /// The lines are drawn with the search's usual lanes first. When that leaves a line or a label
-/// named in a note, they are drawn again with more lanes in each wide gap (`Lanes::Dense`), and
+/// named in a note, and no more than `REDRAW_AT_MOST` such notes, they are drawn again with more lanes in each wide gap (`Lanes::Dense`), and
 /// that drawing is kept when it brings no note the first does not have, has fewer notes, and its
 /// lines cross one another no more often. The usual lanes give one gap three lanes, so a fourth
 /// line turning in it goes round another way, and its detour can take the room of the other
@@ -206,8 +206,13 @@ pub fn route_planned(model: &Model, layout: &Layout, rules: &Rules, plans: &[Lin
     }
 }
 
-/// The most notes naming a line or a label a drawing may have and still be drawn again.
-const REDRAW_AT_MOST: usize = usize::MAX;
+/// The most notes naming a line or a label a drawing may have and still be drawn again with the
+/// dense lanes. The dense lanes help where one gap holds a line more than its three usual lanes:
+/// the line that goes round another way, and at most a line and a label its detour gets in the
+/// way of, so up to three notes. More notes come from lines crowding many places at once, as with
+/// several load balancers each with a certificate and a web ACL (four or more notes from four of
+/// them); there drawing again took twice the time of the first drawing and seldom left no note.
+const REDRAW_AT_MOST: usize = 3;
 
 /// How many times the drawn lines cross one another, each pair of lines counted once.
 fn crossings_of(layout: &Layout, wires: &[Wire]) -> usize {
