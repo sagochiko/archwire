@@ -1745,6 +1745,37 @@ mod tests {
         assert_eq!((d.errors[0].code.as_str(), d.errors[0].allowed.clone()), ("UNKNOWN_HOLE", vec!["kind.apigateway.admin".to_string()]));
     }
 
+    // Fails if the order of the holes, or of the holes an unknown answer lists, depends on where
+    // an association or an auxiliary line is written.
+    #[test]
+    fn holes_do_not_depend_on_where_the_other_lines_are_written() {
+        let holes = |src: &str| {
+            let (_, d) = run(src);
+            let ids: Vec<_> = d.holes.iter().map(|h| h.hole.clone()).collect();
+            let needs: Vec<_> = d.holes.iter().map(|h| (h.need.clone(), h.choices.clone())).collect();
+            (ids, needs, d.errors.iter().map(|e| e.allowed.clone()).collect::<Vec<_>>())
+        };
+        let a = "  - user -> apigateway.a -> lambda.a\n  - user -> apigateway.b -> lambda.b\n";
+        let at_end = holes(&format!("flows:\n{a}  - cognito -- apigateway.b\n"));
+        let first = holes(&format!("flows:\n  - cognito -- apigateway.b\n{a}"));
+        assert_eq!(at_end.0, ["kind.apigateway.a", "kind.apigateway.b"]);
+        assert_eq!(at_end, first);
+        let wrong = "choose:\n  kind.apigateway.c: http\n";
+        assert_eq!(holes(&format!("flows:\n{a}  - cognito -- apigateway.b\n{wrong}")), holes(&format!("flows:\n  - cognito -- apigateway.b\n{a}{wrong}")));
+
+        let main = ["user -> cloudfront -> alb -> ecs -> aurora", "ecs -> s3", "ecs -> sqs"];
+        let aux = "cloudfront ~> cloudwatch";
+        let build = |at: usize| {
+            let mut lines: Vec<&str> = main.to_vec();
+            lines.insert(at, aux);
+            format!("flows:\n{}", lines.iter().map(|l| format!("  - {l}\n")).collect::<String>())
+        };
+        let base = holes(&build(3));
+        for at in [0, 1, 2] {
+            assert_eq!(holes(&build(at)), base, "line at {at}");
+        }
+    }
+
     #[test]
     fn named_parts_have_their_own_reasons() {
         let (m, d) = run("flows:\n  - user -> cloudfront -> s3.web\n  - user -> apigateway(http) -> lambda -> s3.uploads\n");
