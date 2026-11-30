@@ -65,6 +65,17 @@ pub(crate) fn check(model: &Model, placement: &Placement) -> Vec<Problem> {
             }
         }
     }
+    // A part outside the VPC keeps its icon and name out of the VPC's frame: the router cannot
+    // lead lines round a part standing over the VPC's own parts and lines.
+    if let Some(vpc) = frame(VPC_FRAME) {
+        for n in model.nodes.iter().filter(|n| !matches!(n.area, Area::VpcEdge | Area::Subnet(_))) {
+            if let Some((i, label)) = icons.iter().zip(&labels).find(|(i, _)| i.id == n.id) {
+                if overlaps(i.rect, vpc) || overlaps(*label, vpc) {
+                    out.push(failed(&i.id, i.id.clone(), "staying out of the VPC's frame"));
+                }
+            }
+        }
+    }
     // Parts in one column, in one frame, stay at least a row apart.
     for a in 0..icons.len() {
         for b in a + 1..icons.len() {
