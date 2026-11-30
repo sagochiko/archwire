@@ -20,7 +20,7 @@ use crate::labels::{path_length, LabelSpot};
 use crate::layout::{Icon, Layout, Rect};
 use crate::lines::{gather, label_parts, Line};
 use crate::model::{Area, Axis, Model, Node};
-use crate::path::{outward, reverse, Draft, Fence, Pt, Scene};
+use crate::path::{outward, reverse, Draft, Fence, Lanes, Pt, Scene};
 use crate::rules::{DerivedRole, Rules};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -183,8 +183,53 @@ impl Ctx<'_> {
 
 /// Routes every line, its first try taken from `plans`. A line with no plan gets the usual
 /// `candidates`. Reads only frames and icons the layout has.
+///
+/// The lines are drawn with the search's usual lanes first. When that leaves a line or a label
+/// named in a note, they are drawn again with more lanes in each wide gap (`Lanes::Dense`), and
+/// that drawing is kept when it brings no note the first does not have, has fewer notes, and its
+/// lines cross one another no more often. The usual lanes give one gap three lanes, so a fourth
+/// line turning in it goes round another way, and its detour can take the room of the other
+/// lines' labels: in a column of parts right of the VPC whose top part has the widest name, every
+/// line to a lower part turns down in the one gap between the VPC and that name. A drawing without
+/// such a note is never drawn again.
 pub fn route_planned(model: &Model, layout: &Layout, rules: &Rules, plans: &[LinePlan]) -> (Vec<Wire>, Vec<String>) {
-    let mut scene = Scene::new(layout);
+    let (wires, notes, faults) = route_with(model, layout, rules, plans, Lanes::Usual);
+    if faults == 0 {
+        return (wires, notes);
+    }
+    let (dense_wires, dense_notes, _) = route_with(model, layout, rules, plans, Lanes::Dense);
+    let fewer = no_new_note(&notes, &dense_notes) && dense_notes.len() < notes.len();
+    if fewer && crossings_of(layout, &dense_wires) <= crossings_of(layout, &wires) {
+        (dense_wires, dense_notes)
+    } else {
+        (wires, notes)
+    }
+}
+
+/// How many times the drawn lines cross one another, each pair of lines counted once.
+fn crossings_of(layout: &Layout, wires: &[Wire]) -> usize {
+    let paths: Vec<Vec<Pt>> = wires
+        .iter()
+        .map(|w| {
+            let mut p = vec![port_point(layout.rect(&w.from), w.exit)];
+            p.extend(w.points.iter().copied());
+            p.push(port_point(layout.rect(&w.to), w.entry));
+            p
+        })
+        .collect();
+    let mut n = 0;
+    for a in 0..paths.len() {
+        for b in a + 1..paths.len() {
+            n += paths[a].windows(2).flat_map(|s| paths[b].windows(2).map(move |t| (s, t))).filter(|(s, t)| crate::path::crosses(s[0], s[1], t[0], t[1])).count();
+        }
+    }
+    n
+}
+
+/// `route_planned` with the lanes `lanes` gives a wide gap, and how many of the notes name a line
+/// or a label the drawing could not place.
+fn route_with(model: &Model, layout: &Layout, rules: &Rules, plans: &[LinePlan], lanes: Lanes) -> (Vec<Wire>, Vec<String>, usize) {
+    let mut scene = Scene::with_lanes(layout, lanes);
     scene.fence = Fence::of(model, layout);
     let ctx = Ctx { model, layout, rules, scene };
     let (specs, notes) = gather(model, layout, rules);
@@ -217,7 +262,10 @@ pub fn route_planned(model: &Model, layout: &Layout, rules: &Rules, plans: &[Lin
         .collect();
     let mut ctx = ctx;
     ctx.scene.barriers = barriers;
-    draw(&ctx, &specs, &drafts, plans, notes)
+    let gathered = notes.len();
+    let (wires, notes) = draw(&ctx, &specs, &drafts, plans, notes);
+    let faults = notes.len() - gathered;
+    (wires, notes, faults)
 }
 
 /// How much longer a line may grow to keep from turning where a line sharing no end with it turns.

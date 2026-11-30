@@ -22,7 +22,9 @@ const CROSS_COST: i64 = 30;
 const BORDER_COST: i64 = 15;
 /// Searched lines keep at least this far from icons, labels and frame names.
 const CLEARANCE: i32 = 8;
-/// Search channels: the outermost lie this far beyond everything; wide gaps get two more lanes this far from the middle.
+/// Search channels: the outermost lie this far beyond everything; wide gaps get two more lanes this
+/// far from the middle, and with `Lanes::Dense` a lane every `LANE` out from the middle, as long as
+/// it keeps half of `WIDE_GAP` from both edges of the gap.
 const OUTER: i32 = 20;
 const WIDE_GAP: i32 = 32;
 const LANE: i32 = 8;
@@ -167,8 +169,19 @@ pub(crate) fn overlaps(a: Rect, b: Rect) -> bool {
     a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
 }
 
+/// How many lanes a wide gap between edges gives the search.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Lanes {
+    /// The middle and one lane either side of it.
+    Usual,
+    /// A lane every `LANE` out from the middle, for a drawing whose lines did not all fit in the
+    /// usual lanes: more lines than three turning in one gap, such as the lines into a column of
+    /// parts right of the VPC whose top part has the widest name.
+    Dense,
+}
+
 /// Lines a search may run along: the middle of every gap between edges of icons, labels and frames.
-fn channels(mut edges: Vec<i32>) -> Vec<i32> {
+fn channels(mut edges: Vec<i32>, lanes: Lanes) -> Vec<i32> {
     edges.sort_unstable();
     edges.dedup();
     let (Some(&lo), Some(&hi)) = (edges.first(), edges.last()) else { return Vec::new() };
@@ -180,6 +193,11 @@ fn channels(mut edges: Vec<i32>) -> Vec<i32> {
             out.push(mid);
             if gap >= WIDE_GAP {
                 out.extend([mid - LANE, mid + LANE]);
+                let mut k = 2;
+                while lanes == Lanes::Dense && mid + k * LANE <= w[1] - WIDE_GAP / 2 {
+                    out.extend([mid - k * LANE, mid + k * LANE]);
+                    k += 1;
+                }
             }
         }
     }
@@ -240,7 +258,13 @@ impl Fence {
 }
 
 impl<'a> Scene<'a> {
+    #[cfg(test)]
     pub(crate) fn new(layout: &'a Layout) -> Scene<'a> {
+        Scene::with_lanes(layout, Lanes::Usual)
+    }
+
+    /// Like `new`, with the lanes `lanes` gives a wide gap.
+    pub(crate) fn with_lanes(layout: &'a Layout, lanes: Lanes) -> Scene<'a> {
         let labels: Vec<(&str, Rect)> = layout.icons.iter().map(|i| (i.id.as_str(), name_area(i))).collect();
         let frame_names: Vec<Rect> = layout.frames.iter().map(frame_name_box).collect();
         // An icon and its label form one block, so no channel runs between them.
@@ -263,7 +287,7 @@ impl<'a> Scene<'a> {
                 [((l, t), (rt, t)), ((l, b), (rt, b)), ((l, t), (l, b)), ((rt, t), (rt, b))]
             })
             .collect();
-        Scene { icons: &layout.icons, labels, frame_names, borders, xs: channels(ex), ys: channels(ey), barriers: Vec::new(), fence: Fence::default(), taken_corners: Default::default() }
+        Scene { icons: &layout.icons, labels, frame_names, borders, xs: channels(ex, lanes), ys: channels(ey, lanes), barriers: Vec::new(), fence: Fence::default(), taken_corners: Default::default() }
     }
 
     /// Whether one segment of the line from `from` to `to` stays clear of icons, labels and frame
