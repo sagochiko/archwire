@@ -124,6 +124,23 @@ impl Flow {
             _ => r,
         }
     }
+
+    /// Whether each part lies in a rank past the VPC's with all its main lines coming from the
+    /// other parts of the VPC's rank, or from such parts in turn. These parts follow those of the
+    /// VPC's rank at the distances their own ranks take, so they stand beside the VPC along the
+    /// main axis, and across they must stay past it as the parts of its rank do.
+    fn near(&self) -> Vec<bool> {
+        let mut near = vec![false; self.parts.len()];
+        let Some((vk, _, _)) = self.block else { return near };
+        let cv = self.col[vk];
+        let last = self.col.iter().copied().max().unwrap_or(0);
+        for c in cv + 1..=last {
+            for k in (0..self.parts.len()).filter(|&k| self.col[k] == c) {
+                near[k] = !self.preds[k].is_empty() && self.preds[k].iter().all(|&(p, _)| p != vk && (self.col[p] == cv || near[p]));
+            }
+        }
+        near
+    }
 }
 
 /// `(x, y)` read along the main and the cross axis, `(u, v)`. The same swap turns `(u, v)` back into `(x, y)`.
@@ -791,15 +808,10 @@ fn lay_region(model: &Model, rules: &Rules, axis: Axis, piece: Option<&Piece>) -
     // or from such parts in turn, follow them at the distances their own ranks take without the
     // VPC, rather than past the VPC's end.
     let vpc_rank = f.parts.iter().position(|&i| i == vpc_id).map(|k| f.col[k]);
-    let mut near = vec![false; f.parts.len()];
+    let near = f.near();
     let mut near_u = u.clone();
     if let Some(cv) = vpc_rank {
         let beside = |k: usize, near: &[bool]| f.parts[k] != vpc_id && (f.col[k] == cv || near[k]);
-        for c in cv + 1..=ranks {
-            for k in (0..f.parts.len()).filter(|&k| f.col[k] == c) {
-                near[k] = !f.preds[k].is_empty() && f.preds[k].iter().all(|&(p, _)| beside(p, &near));
-            }
-        }
         for c in cv..ranks {
             let (from, into): (Vec<usize>, Vec<usize>) = (
                 (0..f.parts.len()).filter(|&k| f.col[k] == c && beside(k, &near)).collect(),
@@ -1233,6 +1245,9 @@ pub(super) fn rows(f: &Flow, r: i32, sweep_back: bool) -> Vec<i32> {
     let mut v = forward_rows(f, r, &least);
     // From the last rank back: a part with two or more targets moves toward their middle, as far
     // as the part before it (already moved) and the part after it (not yet moved) leave a step.
+    // A part standing beside the VPC along the main axis keeps past it across the step the parts
+    // of the VPC's rank keep, or it would come into the VPC's frame.
+    let near = f.near();
     if sweep_back {
         for c in (1..last).rev() {
             let rank = in_rank(c);
@@ -1252,6 +1267,9 @@ pub(super) fn rows(f: &Flow, r: i32, sweep_back: bool) -> Vec<i32> {
                 }
                 if let Some(l) = least[i] {
                     at = at.max(l);
+                }
+                if let Some((vk, _, _)) = f.block.filter(|_| near[i]) {
+                    at = at.max(v[vk] + f.step(vk, r));
                 }
                 v[i] = at;
             }
