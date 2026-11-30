@@ -2711,6 +2711,35 @@ set:
         }
     }
 
+    /// A service in the private subnets reaching a Regional part, by `route`, that a function
+    /// beside the VPC, behind an API, also uses, the function sending to a second part of its own.
+    fn shared_with_a_function_beside_the_vpc(reader: &str, shared: &str, route: &str, azs: u8) -> String {
+        format!(
+            "flows:\n  - user -> cloudfront -> alb -> {reader} -> aurora\n  - {reader} -> {shared}\n  - user -> apigateway(http) -> lambda -> dynamodb\n  - lambda -> {shared}\nset:\n  azs: {azs}\nchoose:\n  route.{reader}.{shared}: {route}\n"
+        )
+    }
+
+    // Fails if a part beside the VPC in a rank after the VPC's, moved toward the middle of its
+    // targets, comes into the VPC's frame across, or a line of such a definition is not drawn clear.
+    #[test]
+    fn a_part_beside_the_vpc_moved_toward_its_targets_stays_out_of_the_vpc() {
+        for reader in ["ecs", "ec2"] {
+            for (shared, route, azs) in [("s3", "nat", 2), ("secretsmanager", "nat", 2), ("s3", "nat", 3), ("s3", "endpoint", 3), ("secretsmanager", "endpoint", 2)] {
+                let src = shared_with_a_function_beside_the_vpc(reader, shared, route, azs);
+                for axis in [Axis::Down, Axis::Right] {
+                    let (m, p) = arranged_mixed(&src, axis);
+                    let vpc = p.layout.rect(super::super::azgrid::VPC_FRAME);
+                    for n in m.nodes.iter().filter(|n| n.area == Area::Region) {
+                        let r = at(&p, &n.id);
+                        let meets = r.x < vpc.x + vpc.w && vpc.x < r.x + r.w && r.y < vpc.y + vpc.h && vpc.y < r.y + r.h;
+                        assert!(!meets, "{axis:?} {} at {r:?} meets the VPC at {vpc:?}\n{src}", n.id);
+                    }
+                    drawn_mixed(&src, axis);
+                }
+            }
+        }
+    }
+
     fn at_icon<'a>(p: &'a Placement, id: &str) -> &'a Icon {
         p.layout.icons.iter().find(|i| i.id == id).unwrap_or_else(|| panic!("{id} is placed"))
     }
