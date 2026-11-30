@@ -98,6 +98,33 @@ mod tests {
         TWO_WEBS, WEB_CASES,
     };
 
+    // Fails if a part in a private subnet that reads Secrets Manager and sends to three more
+    // Regional parts and to CloudWatch comes out with a note naming a line. The name of Secrets
+    // Manager, at the top of the column right of the VPC, is wider than the names below it, so
+    // every line to a lower part turns down in the one gap between the VPC and that name.
+    #[test]
+    fn a_reader_of_secrets_and_three_more_regional_parts_draws_every_line_clear() {
+        let heads = [
+            ("ecs", "user -> cloudfront -> alb -> ecs(fargate) -> aurora"),
+            ("ec2", "user -> alb -> ec2 -> aurora"),
+            ("lambda", "user -> apigateway(http) -> lambda -> aurora"),
+        ];
+        for (reader, head) in heads {
+            for azs in [2, 3] {
+                for direction in ["down", "right"] {
+                    let targets = ["secretsmanager", "s3", "sqs", "dynamodb"];
+                    let flows: String = targets.iter().map(|t| format!("  - {reader} -> {t}\n")).collect();
+                    let choose: String = targets.iter().map(|t| format!("  route.{reader}.{t}: endpoint\n")).collect();
+                    let src = format!("flows:\n  - {head}\n{flows}  - {reader} ~> cloudwatch\nset:\n  azs: {azs}\n  direction: {direction}\nchoose:\n{choose}");
+                    let out = compile(&src);
+                    let d = &out.diagnostics;
+                    assert_eq!(d.exit_code(), 0, "{src}: {:?} {:?}", d.errors, d.holes);
+                    assert!(d.notes.iter().all(|n| !n.contains("edge-")), "{src}: {:?}", d.notes);
+                }
+            }
+        }
+    }
+
     // Fails if a definition once stopped for mixing VPC parts with separate services stops for
     // another reason than a connection missing from the pairs, or one the pairs accept stops.
     #[test]
