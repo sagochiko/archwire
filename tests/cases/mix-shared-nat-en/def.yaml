@@ -1,0 +1,7 @@
+flows:
+  - user -> cloudfront -> alb -> ecs -> aurora
+  - ecs -> s3
+  - user -> apigateway(http) -> lambda -> dynamodb
+  - lambda -> s3
+choose:
+  route.ecs.s3: nat
