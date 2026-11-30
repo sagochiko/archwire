@@ -985,6 +985,20 @@ fn slots(n: usize) -> Vec<u8> {
 mod tests {
     use super::*;
 
+    // Fails if a dense lane comes nearer than half of `WIDE_GAP` to either edge of its gap, or the
+    // usual lanes change. A gap of odd width puts its middle a pixel nearer its left edge.
+    #[test]
+    fn dense_lanes_keep_off_both_edges_of_the_gap() {
+        for (lo, hi) in [(0, 63), (0, 101), (0, 100), (10, 43), (0, 57)] {
+            let usual = channels(vec![lo, hi], Lanes::Usual);
+            let dense = channels(vec![lo, hi], Lanes::Dense);
+            assert!(usual.iter().all(|c| dense.contains(c)), "{lo} {hi}: {usual:?} {dense:?}");
+            for &c in dense.iter().filter(|c| !usual.contains(c)) {
+                assert!(c - lo >= WIDE_GAP / 2 && hi - c >= WIDE_GAP / 2, "{lo} {hi}: {c} in {dense:?}");
+            }
+        }
+    }
+
     #[test]
     fn four_or_more_lines_on_one_side_each_get_their_own_spot() {
         for n in 1..=7 {

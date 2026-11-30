@@ -194,7 +194,7 @@ impl Ctx<'_> {
 /// such a note is never drawn again.
 pub fn route_planned(model: &Model, layout: &Layout, rules: &Rules, plans: &[LinePlan]) -> (Vec<Wire>, Vec<String>) {
     let (wires, notes, faults) = route_with(model, layout, rules, plans, Lanes::Usual);
-    if faults == 0 {
+    if faults == 0 || faults > REDRAW_AT_MOST {
         return (wires, notes);
     }
     let (dense_wires, dense_notes, _) = route_with(model, layout, rules, plans, Lanes::Dense);
@@ -205,6 +205,9 @@ pub fn route_planned(model: &Model, layout: &Layout, rules: &Rules, plans: &[Lin
         (wires, notes)
     }
 }
+
+/// The most notes naming a line or a label a drawing may have and still be drawn again.
+const REDRAW_AT_MOST: usize = usize::MAX;
 
 /// How many times the drawn lines cross one another, each pair of lines counted once.
 fn crossings_of(layout: &Layout, wires: &[Wire]) -> usize {
@@ -831,6 +834,27 @@ pub(crate) mod tests {
     }
 
     fn both() -> [String; 2] { [WEB2.to_string(), format!("{WEB2}set:\n  azs: 3\n")] }
+
+    // Fails if a drawing with more notes naming a line than `REDRAW_AT_MOST` is drawn again with
+    // the dense lanes: across the page, four load balancers each with a certificate and a web ACL
+    // leave five such notes, and the dense drawing (three notes) was kept at twice the time.
+    #[test]
+    fn a_drawing_with_many_line_notes_is_not_drawn_again() {
+        let n = 4;
+        let mut src = String::from("flows:\n");
+        for k in 1..=n {
+            src += &format!("  - user -> alb.b{k:02} -> ecs.b{k:02}\n");
+        }
+        for k in 1..=n {
+            src += &format!("  - acm.b{k:02} -- alb.b{k:02}\n  - waf.b{k:02} -- alb.b{k:02}\n");
+        }
+        let r = Rules::builtin();
+        let m = crate::inference::infer(&crate::def::parse(&src).unwrap(), &r).0.unwrap();
+        let p = crate::arrange::arrange(&m, &r, Axis::Right).unwrap();
+        let usual = route_with(&m, &p.layout, &r, &p.lines, Lanes::Usual);
+        assert!(usual.2 > REDRAW_AT_MOST, "{:?}", usual.1);
+        assert_eq!(route_planned(&m, &p.layout, &r, &p.lines), (usual.0, usual.1));
+    }
 
     #[test]
     fn every_semantic_edge_is_represented_exactly_once() {
