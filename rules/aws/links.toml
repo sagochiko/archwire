@@ -735,6 +735,18 @@ rel = "main"
 label = "deploy"
 
 [[link]]
+from = "codepipeline"
+to = "lambda"
+rel = "main"
+label = "deploy"
+
+[[link]]
+from = "codepipeline"
+to = "ec2"
+rel = "main"
+label = "deploy"
+
+[[link]]
 from = "ecs"
 to = "ecr"
 rel = "main"
