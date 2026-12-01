@@ -237,7 +237,7 @@ reason_ja = "Amazon RDS の DB インスタンスは仮想プライベートク�
 [[rule]]
 id = "db-subnet-group-two-azs"
 kind = "constraint"
-source = "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_VPC.WorkingWithRDSInstanceinaVPC.html"
+source = "https://docs.aws.amazon.com/AmazonRDS/latest/APIReference/API_CreateDBSubnetGroup.html"
 reason_en = "A DB subnet group, the subnets designated for DB instances, must have at least one subnet in at least two Availability Zones in the AWS Region. archwire draws at least two Availability Zones."
 reason_ja = "DB サブネットグループ（DB インスタンスに割り当てるサブネットの集まり）は、AWS リージョンの少なくとも2つのアベイラビリティゾーンに、それぞれ少なくとも1つのサブネットを持たなければならない。archwire は、2つ以上のアベイラビリティゾーンを描く。"
 

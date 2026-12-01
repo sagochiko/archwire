@@ -42,7 +42,7 @@
       "kind": "constraint",
       "rule": "db-subnet-group-two-azs",
       "reason": "A DB subnet group, the subnets designated for DB instances, must have at least one subnet in at least two Availability Zones in the AWS Region. archwire draws at least two Availability Zones.",
-      "source": "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_VPC.WorkingWithRDSInstanceinaVPC.html"
+      "source": "https://docs.aws.amazon.com/AmazonRDS/latest/APIReference/API_CreateDBSubnetGroup.html"
     },
     {
       "target": "az",
