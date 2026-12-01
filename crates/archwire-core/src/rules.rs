@@ -584,7 +584,7 @@ mod tests {
             r.service_keys(),
             [
                 "acm", "alb", "apigateway", "athena", "aurora", "cloudfront", "cloudtrail", "cloudwatch", "cognito", "config", "dynamodb",
-                "ec2", "ecs", "eventbridge", "glue", "guardduty", "igw", "inspector", "internet", "kms", "lambda", "nat", "route53", "s3",
+                "ec2", "ecs", "eventbridge", "glue", "guardduty", "igw", "inspector", "internet", "kms", "lambda", "nat", "rds", "route53", "s3",
                 "secretsmanager", "securityhub", "securitylake", "sns", "sqs", "ssm", "stepfunctions", "user", "waf",
             ]
         );
@@ -829,7 +829,7 @@ mod tests {
         assert!(api.kind_hole && !api.origin);
         assert_eq!(api.options.keys().collect::<Vec<_>>(), ["http", "rest"]);
         assert_eq!(api.options["http"].label, "Amazon API Gateway\nHTTP API");
-        assert_eq!(r.service("cognito").unwrap().place_rule.as_deref(), Some("cognito-user-pool-in-one-region"));
+        assert_eq!(r.service("cognito").unwrap().place_rule, ["cognito-user-pool-in-one-region"]);
         assert!(r.service("user").unwrap().origin);
         let origins: Vec<_> = r.service_keys().into_iter().filter(|k| r.service(k).unwrap().origin).collect();
         assert_eq!(origins, ["cloudtrail", "cloudwatch", "config", "ec2", "eventbridge", "guardduty", "inspector", "s3", "securityhub", "user"]);
@@ -997,7 +997,7 @@ mod tests {
     #[test]
     fn derived_links_join_roles() {
         let r = Rules::builtin();
-        let pairs = [("private", "egress_nat"), ("egress_nat", "entry_gateway"), ("writer", "reader")];
+        let pairs = [("private", "egress_nat"), ("egress_nat", "entry_gateway"), ("writer", "reader"), ("primary", "standby")];
         let got: Vec<_> = pairs
             .iter()
             .map(|(from, to)| {
@@ -1011,9 +1011,51 @@ mod tests {
                 ("private", "egress_nat", Rel::Main, "outbound"),
                 ("egress_nat", "entry_gateway", Rel::Main, "outbound"),
                 ("writer", "reader", Rel::Aux, "replication"),
+                ("primary", "standby", Rel::Aux, "sync_replication"),
             ]
         );
         assert!(r.derived_link("reader", "writer").is_none());
+        assert!(r.derived_link("standby", "primary").is_none());
+    }
+
+    // Fails if RDS is not a private VPC part with a primary and a standby, loses its engines or
+    // its reasons, or is reached or left by other connections than those Aurora keeps.
+    #[test]
+    fn rds_is_a_primary_and_a_standby_in_the_private_subnets() {
+        let r = Rules::builtin();
+        let rds = r.service("rds").unwrap();
+        assert_eq!((rds.scope, rds.subnet, rds.place), (Scope::Vpc, Some(Subnet::Private), Place::PrimaryStandby));
+        assert_eq!((rds.shape.as_str(), rds.label.as_str()), ("rds", "Amazon RDS"));
+        assert_eq!(rds.options.keys().collect::<Vec<_>>(), ["mariadb", "mysql", "oracle", "postgresql", "sqlserver"]);
+        assert!(rds.options.values().all(|o| o.shape == "rds"));
+        assert!(!rds.kind_hole && !rds.origin);
+        assert_eq!(rds.place_rule, ["db-instance-in-private", "multi-az-db-instance-by-default", "multi-az-standby-serves-no-reads"]);
+        let mut from: Vec<_> = r.links().iter().filter(|l| l.to == "rds").map(|l| (l.from.as_str(), l.rel, l.label.as_str())).collect();
+        from.sort_by_key(|(f, _, _)| *f);
+        assert_eq!(from, [("ec2", Rel::Main, "read_write"), ("ecs", Rel::Main, "read_write"), ("lambda", Rel::Main, "read_write")]);
+        assert!(r.links().iter().filter(|l| l.to == "rds").all(|l| l.to_role.is_empty()));
+        let function = r.link("lambda", "rds", Rel::Main).unwrap();
+        let aurora = r.link("lambda", "aurora", Rel::Main).unwrap();
+        assert_eq!(
+            (&function.from_subnet, &function.from_subnet_rule, &function.from_copies_rule),
+            (&aurora.from_subnet, &aurora.from_subnet_rule, &aurora.from_copies_rule)
+        );
+        let to: Vec<_> = r.links().iter().filter(|l| l.from == "rds").map(|l| (l.to.as_str(), l.rel, l.label.as_str())).collect();
+        assert_eq!(to, [("cloudwatch", Rel::Aux, "logs_metrics")]);
+    }
+
+    // Fails if a service's `place_rule` written as one id or as a list is not kept in order, or
+    // an unknown id in the list is not reported.
+    #[test]
+    fn a_place_rule_is_one_id_or_a_list() {
+        let r = Rules::builtin();
+        assert_eq!(r.service("ec2").unwrap().place_rule, ["instances-in-private"]);
+        assert!(r.service("ecs").unwrap().place_rule.is_empty());
+        let [services, rules, labels, links] = builtin_files();
+        let bad = services.replace("place_rule = \"instances-in-private\"", "place_rule = [\"instances-in-private\", \"no-such-rule\"]");
+        assert_ne!(bad, services);
+        let e = Rules::load(&bad, &rules, &labels, &links).err().unwrap();
+        assert_eq!((e[0].code.as_str(), e[0].at.as_deref()), ("SERVICE_UNKNOWN_RULE", Some("ec2")), "{e:?}");
     }
 
     // Fails if a subnet tier written on a connection, or the NAT rule of a service, is read but not kept.
@@ -1119,7 +1161,7 @@ mod tests {
     }
 
     // Fails if the reasons the VPC and its zones get cannot be read from the data of the load
-    // balancer, of Aurora or of EC2, if one is written wrong, or if another service is given them.
+    // balancer, of Aurora, of EC2 or of RDS, if one is written wrong, or if another service is given them.
     #[test]
     fn the_load_balancer_and_aurora_give_the_vpc_its_reasons() {
         let r = Rules::builtin();
@@ -1133,7 +1175,13 @@ mod tests {
         assert_eq!(r.service("aurora").unwrap().vpc_reasons.as_ref(), Some(&aurora));
         let ec2 = VpcReasons { vpc: "ec2-instance-in-subnet".into(), az: Vec::new(), default_azs: "default-two-azs-for-instances".into() };
         assert_eq!(r.service("ec2").unwrap().vpc_reasons.as_ref(), Some(&ec2));
-        for k in r.service_keys().into_iter().filter(|k| k != "alb" && k != "aurora" && k != "ec2") {
+        let rds = VpcReasons {
+            vpc: "db-instance-in-vpc".into(),
+            az: vec!["db-subnet-group-two-azs".into()],
+            default_azs: "default-two-azs-for-database".into(),
+        };
+        assert_eq!(r.service("rds").unwrap().vpc_reasons.as_ref(), Some(&rds));
+        for k in r.service_keys().into_iter().filter(|k| !["alb", "aurora", "ec2", "rds"].contains(&k.as_str())) {
             assert_eq!(r.service(&k).unwrap().vpc_reasons, None, "{k}");
         }
     }

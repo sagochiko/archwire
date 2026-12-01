@@ -2454,7 +2454,7 @@ mod tests {
         let (_, d) = run("flows:\n  - user -> cloudfrnt -> alb -> ecs(lambda)\n");
         let services = [
             "acm", "alb", "apigateway", "athena", "aurora", "cloudfront", "cloudtrail", "cloudwatch", "cognito", "config", "dynamodb",
-            "ec2", "ecs", "eventbridge", "glue", "guardduty", "inspector", "internet", "kms", "lambda", "route53", "s3", "secretsmanager", "securityhub", "securitylake",
+            "ec2", "ecs", "eventbridge", "glue", "guardduty", "inspector", "internet", "kms", "lambda", "rds", "route53", "s3", "secretsmanager", "securityhub", "securitylake",
             "sns", "sqs", "ssm", "stepfunctions", "user", "waf",
         ];
         assert_eq!(d.errors, [
@@ -3415,6 +3415,194 @@ mod tests {
             assert_eq!(d.notes, ["VPC エンドポイントのアイコンは描かない。"]);
             let (_, d) = run("flows:\n  - user -> alb -> ecs\n  - ecs -> s3\n");
             assert_eq!(d.holes[0].need, "Route from ecs to s3");
+        }
+    }
+
+    mod rds {
+        use crate::def::Rel;
+        use crate::diag::{DerivedKind, Diagnostics};
+        use crate::model::{Area, Model, Tier};
+        use crate::rules::Rules;
+
+        fn run(src: &str) -> (Option<Model>, Diagnostics) { crate::inference::infer(&crate::def::parse(src).unwrap(), &Rules::builtin()) }
+        fn passes(src: &str) -> (Model, Diagnostics) {
+            let (m, d) = run(src);
+            assert!(d.errors.is_empty(), "{src}: {:?}", d.errors);
+            (m.unwrap_or_else(|| panic!("{src}")), d)
+        }
+        fn rules_of(d: &Diagnostics, t: &str) -> Vec<String> { d.derived.iter().filter(|x| x.target == t).map(|x| x.rule.clone()).collect() }
+        fn spot<'m>(m: &'m Model, id: &str) -> (Area, Option<usize>, Option<&'m str>) {
+            let n = m.nodes.iter().find(|n| n.id == id).unwrap_or_else(|| panic!("no node {id}"));
+            (n.area, n.az, n.role.as_deref())
+        }
+        /// The lines into or out of the copies of one part, as (from, to, relation, label).
+        fn lines_of<'m>(m: &'m Model, part: &str) -> Vec<(&'m str, &'m str, &'static str, &'m str)> {
+            let of = |id: &str| m.nodes.iter().any(|n| n.id == id && n.part == part);
+            let rel = |r: Rel| match r {
+                Rel::Main => "main",
+                Rel::Aux => "aux",
+                Rel::Assoc => "assoc",
+            };
+            m.edges.iter().filter(|e| of(&e.from) || of(&e.to)).map(|e| (e.from.as_str(), e.to.as_str(), rel(e.rel), e.label.as_str())).collect()
+        }
+        const PRIVATE: Area = Area::Subnet(Tier::Private);
+        const PLACE: [&str; 3] = ["db-instance-in-private", "multi-az-db-instance-by-default", "multi-az-standby-serves-no-reads"];
+
+        // Fails if the primary and the standby are not in the first and the second zone, a third
+        // zone gets a copy, or the VPC, its zones and the part lose their reasons.
+        #[test]
+        fn the_primary_is_in_the_first_zone_and_the_standby_in_the_second() {
+            for azs in [2, 3] {
+                let src = format!("flows:\n  - user -> alb -> ecs -> rds\nset:\n  azs: {azs}\n");
+                let (m, d) = passes(&src);
+                assert_eq!(spot(&m, "rds-1a"), (PRIVATE, Some(0), Some("primary")), "{src}");
+                assert_eq!(spot(&m, "rds-1c"), (PRIVATE, Some(1), Some("standby")), "{src}");
+                let copies: Vec<_> = m.nodes.iter().filter(|n| n.part == "rds").map(|n| n.id.as_str()).collect();
+                assert_eq!(copies, ["rds-1a", "rds-1c"], "{src}");
+                assert!(m.nodes.iter().filter(|n| n.part == "rds").all(|n| !n.added));
+                assert_eq!(rules_of(&d, "rds"), PLACE, "{src}");
+                assert_eq!(rules_of(&d, "subnet"), ["public-and-private-subnet-per-az"], "{src}");
+                assert_eq!(d.exit_code(), 0, "{src}");
+            }
+            let (_, d) = passes("flows:\n  - user -> apigateway(http) -> lambda -> rds\n");
+            assert_eq!(rules_of(&d, "vpc"), ["db-instance-in-vpc"]);
+            assert_eq!(rules_of(&d, "az"), ["db-subnet-group-two-azs", "default-two-azs-for-database"]);
+            let rules = Rules::builtin();
+            for (id, kind) in [
+                ("db-instance-in-vpc", DerivedKind::Constraint),
+                ("db-subnet-group-two-azs", DerivedKind::Constraint),
+                ("db-instance-in-private", DerivedKind::Default),
+                ("multi-az-db-instance-by-default", DerivedKind::Default),
+                ("multi-az-standby-serves-no-reads", DerivedKind::Constraint),
+            ] {
+                let r = rules.rule(id);
+                assert_eq!(r.kind, kind, "{id}");
+                assert!(kind == DerivedKind::Default || r.source.is_some(), "{id}");
+            }
+        }
+
+        // Fails if a line from another part reaches the standby, the standby sends a line, or the
+        // primary loses its replication line to the standby.
+        #[test]
+        fn lines_go_to_the_primary_only() {
+            let src = "flows:\n  - user -> alb -> ecs -> rds\n  - alb -> ec2 -> rds\n  - rds ~> cloudwatch\nset:\n  azs: 3\n";
+            let (m, _) = passes(src);
+            let mut got = lines_of(&m, "rds");
+            got.sort();
+            let mut want = vec![
+                ("ec2-1a", "rds-1a", "main", "read_write"),
+                ("ec2-1c", "rds-1a", "main", "read_write"),
+                ("ec2-1d", "rds-1a", "main", "read_write"),
+                ("ecs-1a", "rds-1a", "main", "read_write"),
+                ("ecs-1c", "rds-1a", "main", "read_write"),
+                ("ecs-1d", "rds-1a", "main", "read_write"),
+                ("rds-1a", "cloudwatch", "aux", "logs_metrics"),
+                ("rds-1a", "rds-1c", "aux", "sync_replication"),
+            ];
+            want.sort();
+            assert_eq!(got, want);
+        }
+
+        // Fails if the side line from the primary alone, to a part right of the VPC that only
+        // parts inside the VPC reach, is not drawn: the copy that stands for a part's side lines
+        // is the one nearest the right side among the copies that send the line, not among all.
+        #[test]
+        fn a_side_line_from_the_primary_alone_is_drawn() {
+            for set in ["", "  azs: 3\n", "  direction: right\n", "  azs: 3\n  direction: right\n"] {
+                for flows in ["  - user -> alb -> ecs -> rds\n  - rds ~> cloudwatch\n", "  - user -> alb -> ecs -> rds\n  - ecs ~> cloudwatch\n  - rds ~> cloudwatch\n"] {
+                    let src = format!("flows:\n{flows}set:\n{set}  lang: ja\n");
+                    let out = crate::compile(&src);
+                    assert_eq!(out.diagnostics.exit_code(), 0, "{src}: {:?}", out.diagnostics.errors);
+                    let drawio = out.drawio.unwrap();
+                    assert!(drawio.contains("edge-rds-1a-to-cloudwatch"), "{src}");
+                }
+            }
+        }
+
+        // Fails if a function reaching RDS is not attached to the VPC in each zone, as for Aurora.
+        #[test]
+        fn a_function_reaching_rds_is_attached_to_the_vpc() {
+            let (m, d) = passes("flows:\n  - user -> apigateway(http) -> lambda -> rds\n");
+            assert_eq!(spot(&m, "lambda-1a"), (PRIVATE, Some(0), None));
+            assert_eq!(spot(&m, "lambda-1c"), (PRIVATE, Some(1), None));
+            assert_eq!(rules_of(&d, "lambda"), ["function-attaches-to-resource-vpc", "attached-function-per-az"]);
+            let mut got = lines_of(&m, "rds");
+            got.sort();
+            assert_eq!(got, [
+                ("lambda-1a", "rds-1a", "main", "read_write"),
+                ("lambda-1c", "rds-1a", "main", "read_write"),
+                ("rds-1a", "rds-1c", "aux", "sync_replication"),
+            ]);
+        }
+
+        // Fails if an engine changes anything but the name, or the roles lose their words.
+        #[test]
+        fn an_engine_changes_only_the_name() {
+            let base = "flows:\n  - user -> alb -> ecs -> RDS\nset:\n  lang: LANG\n";
+            for (lang, primary, standby) in [("en", "Primary", "Standby"), ("ja", "プライマリ", "スタンバイ")] {
+                let compile = |rds: &str| {
+                    let out = crate::compile(&base.replace("RDS", rds).replace("LANG", lang));
+                    assert_eq!(out.diagnostics.exit_code(), 0, "{rds}: {:?}", out.diagnostics.errors);
+                    out.drawio.unwrap()
+                };
+                let plain = compile("rds");
+                assert!(plain.contains(&format!("label=\"Amazon RDS&#xa;{primary}\"")), "{lang}");
+                assert!(plain.contains(&format!("label=\"Amazon RDS&#xa;{standby}\"")), "{lang}");
+                assert!(plain.contains("resIcon=mxgraph.aws4.rds\""), "{lang}");
+                for (kind, name) in [
+                    ("mysql", "Amazon RDS for MySQL"),
+                    ("postgresql", "Amazon RDS for PostgreSQL"),
+                    ("mariadb", "Amazon RDS for MariaDB"),
+                    ("oracle", "Amazon RDS for Oracle"),
+                    ("sqlserver", "Amazon RDS for SQL Server"),
+                ] {
+                    let drawio = compile(&format!("rds({kind})"));
+                    assert!(drawio.contains(&format!("label=\"{name}&#xa;{primary}\"")), "{lang} {kind}");
+                    assert!(drawio.contains(&format!("label=\"{name}&#xa;{standby}\"")), "{lang} {kind}");
+                    assert!(drawio.contains("resIcon=mxgraph.aws4.rds\""), "{lang} {kind}");
+                }
+            }
+            let (m, d) = run("flows:\n  - user -> alb -> ecs -> rds(db2)\n");
+            assert!(m.is_none());
+            assert_eq!(d.errors[0].code, "UNKNOWN_OPTION");
+            assert_eq!(d.errors[0].allowed, ["mariadb", "mysql", "oracle", "postgresql", "sqlserver"]);
+        }
+
+        // Fails if the connections taken away from Aurora, or the ones not drawn for RDS, are accepted.
+        #[test]
+        fn connections_not_drawn_for_rds_stop() {
+            for line in [
+                "rds -> ecs",
+                "rds -> ec2",
+                "rds ~> s3",
+                "rds -> s3",
+                "rds -> cloudwatch",
+                "rds -> internet",
+                "rds -> secretsmanager",
+                "kms -- rds",
+                "rds -> aurora",
+                "alb -> rds",
+                "user -> rds",
+            ] {
+                let src = format!("flows:\n  - user -> alb -> ecs -> rds\n  - {line}\n");
+                let (m, d) = run(&src);
+                assert!(m.is_none(), "{src}");
+                assert_eq!((d.errors[0].code.as_str(), d.errors[0].at.as_deref()), ("UNSUPPORTED", Some("flows[1]")), "{src}");
+            }
+        }
+
+        // Fails if a definition with both Aurora and RDS loses the writer and readers of the one
+        // or the primary and standby of the other, or the VPC reasons do not come from the first.
+        #[test]
+        fn aurora_and_rds_in_one_definition() {
+            let (m, d) = passes("flows:\n  - user -> alb -> ecs -> aurora\n  - ecs -> rds\nset:\n  azs: 3\n");
+            let roles: Vec<_> = m.nodes.iter().filter(|n| n.role.is_some()).map(|n| (n.id.as_str(), n.role.as_deref().unwrap())).collect();
+            assert_eq!(roles, [("aurora-1a", "writer"), ("aurora-1c", "reader"), ("aurora-1d", "reader"), ("rds-1a", "primary"), ("rds-1c", "standby")]);
+            assert_eq!(rules_of(&d, "vpc"), ["load-balancer-in-vpc"]);
+            assert_eq!(rules_of(&d, "aurora"), ["database-in-private", "aurora-writer-reader"]);
+            assert_eq!(rules_of(&d, "rds"), PLACE);
+            assert!(m.edges.iter().any(|e| e.from == "aurora-1a" && e.to == "aurora-1d" && e.label == "replication"));
+            assert!(!m.edges.iter().any(|e| e.to == "rds-1c" && e.from != "rds-1a"));
         }
     }
 }
