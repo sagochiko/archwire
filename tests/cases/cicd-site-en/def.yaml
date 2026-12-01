@@ -1,0 +1,4 @@
+flows:
+  - user -> cloudfront -> s3.site
+  - s3.source -> codepipeline -> codebuild -> ecr
+  - codepipeline -> s3.site

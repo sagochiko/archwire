@@ -1,0 +1,8 @@
+flows:
+  - user -> alb -> ecs -> aurora
+  - user -> apigateway(http) -> lambda -> dynamodb
+  - codepipeline -> codebuild -> ecr
+  - codepipeline -> lambda
+  - ecr -> ecs
+  - codebuild -> ecs
+  - lambda -> ecr

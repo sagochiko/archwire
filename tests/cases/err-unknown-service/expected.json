@@ -1,7 +1,7 @@
 {
   "versions": {
     "archwire": "0.1.1",
-    "rules": "2026.12.01"
+    "rules": "2026.12.02"
   },
   "derived": [],
   "holes": [],
@@ -19,10 +19,14 @@
         "cloudfront",
         "cloudtrail",
         "cloudwatch",
+        "codebuild",
+        "codedeploy",
+        "codepipeline",
         "cognito",
         "config",
         "dynamodb",
         "ec2",
+        "ecr",
         "ecs",
         "eventbridge",
         "glue",

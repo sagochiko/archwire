@@ -1,0 +1,44 @@
+{
+  "versions": {
+    "archwire": "0.1.1",
+    "rules": "2026.12.02"
+  },
+  "derived": [],
+  "holes": [],
+  "errors": [
+    {
+      "code": "UNSUPPORTED",
+      "at": "flows[3]",
+      "got": "codepipeline -> lambda",
+      "allowed": [],
+      "rule": null,
+      "message": "`codepipeline -> lambda` is not a supported connection"
+    },
+    {
+      "code": "UNSUPPORTED",
+      "at": "flows[4]",
+      "got": "ecr -> ecs",
+      "allowed": [],
+      "rule": null,
+      "message": "`ecr -> ecs` is not a supported connection"
+    },
+    {
+      "code": "UNSUPPORTED",
+      "at": "flows[5]",
+      "got": "codebuild -> ecs",
+      "allowed": [],
+      "rule": null,
+      "message": "`codebuild -> ecs` is not a supported connection"
+    },
+    {
+      "code": "UNSUPPORTED",
+      "at": "flows[6]",
+      "got": "lambda -> ecr",
+      "allowed": [],
+      "rule": null,
+      "message": "`lambda -> ecr` is not a supported connection"
+    }
+  ],
+  "warnings": [],
+  "notes": []
+}

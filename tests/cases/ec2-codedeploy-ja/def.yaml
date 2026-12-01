@@ -1,0 +1,6 @@
+flows:
+  - user -> alb -> ec2 -> rds(mysql)
+  - s3.source -> codepipeline -> codebuild
+  - codepipeline -> codedeploy -> ec2
+set:
+  lang: ja

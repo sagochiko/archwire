@@ -1,0 +1,9 @@
+flows:
+  - user -> cloudfront -> alb -> ecs(fargate) -> aurora
+  - codepipeline -> codebuild -> ecr
+  - codepipeline -> ecs
+  - ecs -> ecr
+set:
+  lang: ja
+choose:
+  route.ecs.ecr: nat

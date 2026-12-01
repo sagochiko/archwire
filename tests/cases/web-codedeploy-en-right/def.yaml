@@ -1,0 +1,9 @@
+flows:
+  - user -> cloudfront -> alb -> ecs(fargate) -> aurora
+  - s3.source -> codepipeline -> codebuild -> ecr
+  - codepipeline -> codedeploy -> ecs
+  - ecs -> ecr
+set:
+  direction: right
+choose:
+  route.ecs.ecr: endpoint
