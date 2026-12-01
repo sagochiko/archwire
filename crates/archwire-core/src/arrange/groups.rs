@@ -172,6 +172,8 @@ fn pipeline_shapes_not_drawn_stop() {
 #[test]
 fn pipelines_beside_the_usual_shapes_draw_cleanly() {
     let shapes = [
+        "  - user -> cloudfront -> alb -> ecs -> aurora\n  - user -> apigateway(http) -> lambda.api -> dynamodb\n  - codepipeline -> codebuild -> ecr\n  - codepipeline -> lambda.api\n  - lambda.api -> sqs\n",
+        "  - user -> cloudfront -> alb -> ecs -> aurora\n  - user -> apigateway(http) -> lambda.api -> dynamodb\n  - s3.source -> codepipeline -> codedeploy -> lambda.api\n  - lambda.api -> s3.data\n",
         "  - user -> alb -> ec2 -> rds\n  - codepipeline -> ec2\n",
         "  - user -> apigateway(http) -> lambda.f -> aurora\n  - codepipeline -> lambda.f\n",
         "  - user -> cloudfront -> alb -> ecs -> aurora\n  - user -> apigateway(http) -> lambda.api -> dynamodb\n  - codepipeline -> lambda.api\n  - codepipeline -> ecs\n",
