@@ -111,7 +111,7 @@ Every folder under `tests/cases` holds a definition (`def.yaml`) and the output 
 
 | Case | Shape |
 |---|---|
-| `detect-hub-ja`, `detect-respond-en`, `detect-trail-en` | a flow from detection to notification, with no users |
+| `detect-hub-ja`, `detect-respond-en`, `detect-trail-en`, `detect-config-en` | a flow from detection to notification, with no users; the last has Config and CloudTrail delivering to one bucket |
 | `security-lake-en`, `trail-athena-ja` | log analysis with Security Lake, Athena and the Glue Data Catalog |
 | `ec2-ssm-en`, `ec2-internet-en`, `web-ec2-ja` | EC2 instances in private subnets |
 | `ec2-aurora-ja` | EC2 above Aurora in a VPC with no public subnet, in the middle of the subnets |
@@ -123,5 +123,7 @@ Every folder under `tests/cases` holds a definition (`def.yaml`) and the output 
 | `web-route53-ja`, `edge-route53-en-right` | Route 53 attached to CloudFront, next to a certificate and a web ACL in a Web architecture, and on a static site drawn from left to right |
 | `web-mysql-en` | a Web architecture with `aurora(mysql)`, whose writer and reader are named Amazon Aurora MySQL |
 | `web-secrets-ja`, `api-secrets-en-right` | ECS reading a secret from Secrets Manager through a VPC endpoint in a Web architecture, and a function outside a VPC reading one, drawn from left to right |
+| `etl-states-ja`, `api-states-en-right`, `web-states-ja` | a state machine: started by an EventBridge rule on a bucket's events with no users, started by a REST API and drawn from left to right, and started by an HTTP API next to a Web architecture, calling a function attached to the VPC |
+| `s3-origin-en` | a flow that starts at a bucket with no users: a function invoked by one bucket writing to another, with a KMS key on the first |
 | `web-shared-waf-en` | one web ACL attached to two CloudFront distributions, placed between them in a Web architecture |
-| `err-unknown-service`, `err-unsupported`, `err-unsupported-aurora`, `err-unsupported-secrets` | definitions that stop with an error; `err-unsupported-aurora` writes the main flows from Aurora back to ECS and EC2, the main flow from Aurora to CloudWatch and the auxiliary flow from Aurora to S3, and `err-unsupported-secrets` attaches Secrets Manager to ECS and writes Aurora's secret, a rotation function and a KMS key on Secrets Manager, none of which is accepted |
+| `err-unknown-service`, `err-unsupported`, `err-unsupported-aurora`, `err-unsupported-secrets`, `err-unsupported-links` | definitions that stop with an error; `err-unsupported-aurora` writes the main flows from Aurora back to ECS and EC2, the main flow from Aurora to CloudWatch and the auxiliary flow from Aurora to S3, `err-unsupported-secrets` attaches Secrets Manager to ECS and writes Aurora's secret, a rotation function and a KMS key on Secrets Manager, and `err-unsupported-links` writes a function behind the load balancer, ECS calling the load balancer, the users to Route 53 and API Gateway to ECS, none of which is accepted |

@@ -109,12 +109,13 @@ skill はエージェントに3つのことを指示している。定義を書�
 - Application Load Balancer、ECS か EC2、Aurora を使う Web 構成。Aurora は MySQL 互換か PostgreSQL 互換かも書ける。VPC は1つで、Availability Zone は2つか3つ
 - VPC の無い API。CloudFront、S3、API Gateway、Lambda、DynamoDB、Cognito を使う
 - その2つを1つの定義に並べた形。Aurora につなぐ Lambda 関数は VPC の中に描く
-- 検出から通知への流れ。GuardDuty、Inspector、Security Hub、Config、CloudTrail から、EventBridge、SNS、Step Functions、Systems Manager へつなぐ
+- 検出から通知への流れ。GuardDuty、Inspector、Security Hub、Config、CloudTrail から、EventBridge、SNS、Step Functions、Systems Manager へつなぐ。Config が S3 へ届ける設定の履歴も描ける
+- API Gateway（HTTP API か REST API）や EventBridge のルールが実行を始める Step Functions のステートマシン。タスクから Lambda、DynamoDB、SQS、SNS、Systems Manager を呼ぶ
 - Security Lake、Athena、Glue Data Catalog を使うログ分析
 - S3 のバケットや DynamoDB のテーブルに付ける KMS のキー
 - ECS、EC2、Lambda 関数が AWS Secrets Manager から読むシークレット。VPC から出る経路は定義で選ぶ
 - CloudFront のディストリビューションに付ける Route 53。DNS は名前を引くだけで利用者の通信は通らないので、本流ではなく関連の点線で描く
-- EventBridge、SNS、SQS、Lambda、S3 のあいだのイベント。2つの関数のあいだにキューを挟む形、トピックから複数のキューに分ける形、バケットのイベント通知、DynamoDB のテーブルのストリーム、関数がイベントバスへ送るイベントなど
+- EventBridge、SNS、SQS、Lambda、S3 のあいだのイベント。2つの関数のあいだにキューを挟む形、トピックから複数のキューに分ける形、バケットのイベント通知、バケットが EventBridge へ送るイベント、利用者を描かずにバケットから始まる流れ、DynamoDB のテーブルのストリーム、関数がイベントバスへ送るイベントなど
 - 自分から通信を始める、プライベートサブネットの EC2 インスタンス
 
 1つの図に描ける VPC は1つまで。リージョンは `ap-northeast-1` で、この版ではほかを選べない。ラベルは英語で、`set` の下に `lang: ja` と書けば日本語になる。図は上から下へ流れ、`direction: right` と書けば左から右へ流れる。サービスと設定の一覧は [Writing a definition](https://github.com/sagochiko/archwire/blob/main/docs/definition.md#services) にある。
