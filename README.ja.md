@@ -117,7 +117,7 @@ skill はエージェントに3つのことを指示している。定義を書�
 - CloudFront のディストリビューションに付ける Route 53。DNS は名前を引くだけで利用者の通信は通らないので、本流ではなく関連の点線で描く
 - EventBridge、SNS、SQS、Lambda、S3 のあいだのイベント。2つの関数のあいだにキューを挟む形、トピックから複数のキューに分ける形、バケットのイベント通知、バケットが EventBridge へ送るイベント、利用者を描かずにバケットから始まる流れ、DynamoDB のテーブルのストリーム、関数がイベントバスへ送るイベントなど
 - 自分から通信を始める、プライベートサブネットの EC2 インスタンス
-- CodePipeline、CodeBuild、CodeDeploy、ECR を使う CI/CD パイプライン。S3 のソースのバケットから ECS、EC2、Lambda 関数へデプロイする形を、VPC の横の専用の枠にまとめて描く。CodeCommit と GitHub のような AWS の外のソース、Blue/Green デプロイでのターゲットグループの切り替え、VPC に入れた CodeBuild、関数が ECR から取るイメージ、パイプラインの成果物のバケットは描かない
+- CodePipeline、CodeBuild、CodeDeploy、ECR を使う CI/CD パイプライン。S3 のソースのバケットから ECS、EC2、Lambda 関数へ、CodePipeline のデプロイアクションか CodeDeploy で配る形を、VPC の横の専用の枠にまとめて描く。CodeCommit と GitHub のような AWS の外のソース、Blue/Green デプロイでのターゲットグループの切り替え、VPC に入れた CodeBuild、関数が ECR から取るイメージ、パイプラインの成果物のバケットは描かない
 
 1つの図に描ける VPC は1つまで。リージョンは `ap-northeast-1` で、この版ではほかを選べない。ラベルは英語で、`set` の下に `lang: ja` と書けば日本語になる。図は上から下へ流れ、`direction: right` と書けば左から右へ流れる。サービスと設定の一覧は [Writing a definition](https://github.com/sagochiko/archwire/blob/main/docs/definition.md#services) にある。
 

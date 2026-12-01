@@ -252,6 +252,8 @@ The accepted connections are listed pair by pair in `rules/aws/links.toml`, and 
 | `codedeploy` | `->` | `ec2` | Deploy |
 | `codedeploy` | `->` | `lambda` | Deploy |
 | `codepipeline` | `->` | `ecs` | Deploy |
+| `codepipeline` | `->` | `lambda` | Deploy |
+| `codepipeline` | `->` | `ec2` | Deploy |
 | `codepipeline` | `->` | `s3` | Deploy |
 | `ecs` | `->` | `ecr` | Pull image |
 
@@ -269,7 +271,7 @@ Events between EventBridge, SNS, SQS, Lambda and S3 are main flows. `eventbridge
 
 `stepfunctions -> lambda`, `stepfunctions -> sns`, `stepfunctions -> sqs`, `stepfunctions -> dynamodb` and `stepfunctions -> ssm` are tasks of a state machine calling those services. `apigateway -> stepfunctions` is an API that starts an execution of the state machine, from an HTTP API or a REST API, so an API can start a workflow without a function in between: `- user -> apigateway(http) -> stepfunctions -> dynamodb`. A state machine is not a starting point; write the API or the EventBridge rule that starts it. A service calling a load balancer (`ecs -> alb`), the users resolving a name in Route 53 (`user -> route53`) and API Gateway sending to ECS (`apigateway -> ecs`) are not accepted.
 
-A CI/CD pipeline is drawn with CodePipeline, CodeBuild, CodeDeploy and ECR. `s3 -> codepipeline` is a bucket used as the pipeline's source action; CodePipeline is a starting point, so a pipeline can be written without its source, as in `- codepipeline -> codebuild -> ecr`. `codepipeline -> codebuild` is CodeBuild as the pipeline's build action, and `codebuild -> ecr` a build that pushes the image it builds to an ECR repository. `codepipeline -> codedeploy` is CodeDeploy as the pipeline's deploy action, and `codedeploy -> ecs`, `codedeploy -> ec2` and `codedeploy -> lambda` the three compute platforms CodeDeploy deploys to. `codepipeline -> ecs` is the pipeline's own Amazon ECS deploy action, and `codepipeline -> s3` its Amazon S3 deploy action. CodePipeline has no deploy action for a function, so `codepipeline -> lambda` stops with `UNSUPPORTED`; write `codepipeline -> codedeploy -> lambda`. The image pull is written in the direction of the traffic, from the service that pulls the image to the repository: `ecs -> ecr`, and the arrow points from ECS to ECR, where AWS diagrams often draw it from ECR to ECS. From a private subnet it leaves a route to choose like the other lines out of the VPC, `route.ecs.ecr` answered `endpoint` or `nat`. `ecr -> ecs`, `codebuild -> ecs` and `lambda -> ecr` stop with `UNSUPPORTED`. How the pipeline is placed is described under [How the parts are laid out with a VPC](#how-the-parts-are-laid-out-with-a-vpc).
+A CI/CD pipeline is drawn with CodePipeline, CodeBuild, CodeDeploy and ECR. `s3 -> codepipeline` is a bucket used as the pipeline's source action; CodePipeline is a starting point, so a pipeline can be written without its source, as in `- codepipeline -> codebuild -> ecr`. `codepipeline -> codebuild` is CodeBuild as the pipeline's build action, and `codebuild -> ecr` a build that pushes the image it builds to an ECR repository. `codepipeline -> codedeploy` is CodeDeploy as the pipeline's deploy action, and `codedeploy -> ecs`, `codedeploy -> ec2` and `codedeploy -> lambda` the three compute platforms CodeDeploy deploys to. `codepipeline -> ecs`, `codepipeline -> ec2`, `codepipeline -> lambda` and `codepipeline -> s3` are the pipeline's own deploy actions for Amazon ECS, Amazon EC2, AWS Lambda and Amazon S3. AWS documents the Amazon EC2 and AWS Lambda deploy actions as supported only for V2 type pipelines; archwire does not draw the pipeline's type. A function a pipeline deploys to is drawn in the VPC only when it sends a main flow to `aurora` or `rds`, as any function is. The image pull is written in the direction of the traffic, from the service that pulls the image to the repository: `ecs -> ecr`, and the arrow points from ECS to ECR; some AWS diagrams draw the arrow from ECR to ECS instead. From a private subnet it leaves a route to choose like the other lines out of the VPC, `route.ecs.ecr` answered `endpoint` or `nat`. `ecr -> ecs`, `codebuild -> ecs`, `codedeploy -> s3` and `lambda -> ecr` stop with `UNSUPPORTED`. How the pipeline is placed is described under [How the parts are laid out with a VPC](#how-the-parts-are-laid-out-with-a-vpc).
 
 `ecs -> secretsmanager`, `ec2 -> secretsmanager` and `lambda -> secretsmanager` are a service, an instance or a function reading a secret, drawn from the part that reads it to Secrets Manager inside the Region frame. From a part in a private subnet, including a function attached to the VPC, the line leaves a route to choose like its other lines out of the VPC, `route.ecs.secretsmanager` answered `endpoint` or `nat`; a function outside the VPC reads it without a route. Secrets Manager is not attached to a part with `--`, because an association line would not show how a private subnet reaches it. The secret Aurora keeps for its master user (`aurora -> secretsmanager`), a rotation function (`secretsmanager -> lambda`) and a KMS key on a secret (`kms -- secretsmanager`) are not drawn.
 
@@ -655,7 +657,7 @@ flows:
 {
   "versions": {
     "archwire": "0.1.1",
-    "rules": "2026.12.02"
+    "rules": "2026.12.03"
   },
   "derived": [],
   "holes": [],

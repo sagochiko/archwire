@@ -1,6 +1,6 @@
 # Limits
 
-This page is for archwire 0.1.1 with rules data 2026.12.02. The counts below were measured on that version by compiling each definition and counting the notes that name a line (see [Notes](report.md#notes)). Notes that explain the drawing, such as the one on auxiliary flows or on three zones, may be there at any count and are not counted.
+This page is for archwire 0.1.1 with rules data 2026.12.03. The counts below were measured on that version by compiling each definition and counting the notes that name a line (see [Notes](report.md#notes)). Notes that explain the drawing, such as the one on auxiliary flows or on three zones, may be there at any count and are not counted.
 
 A note naming a line means the diagram is still written, but that line could not avoid every icon, label and other line; look at it in the diagram. `LAYOUT_FAILED` means no diagram is written. Writing fewer parts avoids both. They are limits of this layout, not of AWS.
 
@@ -37,9 +37,9 @@ In a VPC without private subnets, a line from a load balancer to a part outside 
 
 ## A CI/CD pipeline beside the VPC
 
-The pipeline was measured on 796 definitions: a Web architecture with ECS, with EC2 and RDS, with two load balancers, or beside an API whose function is outside the VPC, and a function attached to the VPC behind API Gateway; a pipeline that deploys with CodePipeline itself or through CodeDeploy, with or without a source bucket; nothing more, or a line from the target to S3, CloudWatch, Secrets Manager or SQS; two and three zones, both directions, and the routes answered `nat` and `endpoint`. None stopped. 19 were drawn with notes naming a line, and the same definitions without the pipeline had none:
+The pipeline was measured on 1,460 definitions: a Web architecture with ECS, with EC2 and RDS, with two load balancers, beside an API whose function is outside the VPC, or with a bucket that is also the pipeline's source and sends events through a queue to a function; and a function attached to the VPC behind API Gateway. The pipeline deploys with CodePipeline's own deploy action or through CodeDeploy, to ECS, EC2, a function attached to the VPC or a function outside it, with or without a source bucket; there is nothing more, or a line from the target to S3, CloudWatch, Secrets Manager or SQS; with two and three zones, in both directions, and with the routes answered `nat` and `endpoint`. A few definitions with two pipelines, one load balancer and one ECS service were added. None stopped. 32 were drawn with notes naming a line, and the same definitions without the pipeline had none. These are examples of them; the list is not complete, and other shapes not measured may have such notes too.
 
-- Two load balancers, each with ECS behind it and the pipeline deploying to both, from left to right with a line from one service to CloudWatch, or from top to bottom with two zones and a line from one service to Secrets Manager, such as:
+Two load balancers, each with ECS behind it and the pipeline deploying to both, from left to right with a line from one service to CloudWatch:
 
 <!-- archwire-test: compile exit=0 -->
 ```yaml
@@ -59,7 +59,60 @@ choose:
   route.[ecs.b].ecr: nat
 ```
 
-- From left to right with two zones in Japanese, a source bucket, CodeDeploy deploying to ECS and the image pulled through a VPC endpoint: the line from ECS to the Aurora reader and the image pull are named. The same definition in English is drawn without such notes; it is the acceptance case `tests/cases/web-codedeploy-en-right`.
+The notes name the lines from the first copies of the two services to their NAT gateway. With two zones from top to bottom, a line from `ecs.a` to Secrets Manager in place of the one to CloudWatch gives notes on the lines from the pipeline to `ecs.b` and on the image pulls.
+
+Two pipelines deploying to one service, with three zones from left to right; the note names the image pull from the last copy, `edge-ecs-1c-to-ecr`:
+
+<!-- archwire-test: compile exit=0 -->
+```yaml
+flows:
+  - user -> cloudfront -> alb -> ecs -> aurora
+  - codepipeline.a -> codebuild -> ecr
+  - codepipeline.a -> ecs
+  - codepipeline.b -> codedeploy -> ecs
+  - ecs -> ecr
+set:
+  azs: 3
+  direction: right
+choose:
+  route.ecs.ecr: nat
+```
+
+A source bucket that also sends its events through a queue to a function, which keeps the bucket out of the pipeline's frame; the notes name the image pull, the line from the function to DynamoDB with `endpoint`, and a line from the pipeline to ECS:
+
+<!-- archwire-test: compile exit=0 -->
+```yaml
+flows:
+  - user -> cloudfront -> alb -> ecs -> aurora
+  - s3.source -> codepipeline -> codebuild -> ecr
+  - codepipeline -> ecs
+  - ecs -> ecr
+  - s3.source -> sqs -> lambda.x -> dynamodb
+set:
+  lang: ja
+choose:
+  route.ecs.ecr: endpoint
+```
+
+With EC2 and RDS in place of ECS and Aurora, three zones and the deploy through CodeDeploy (`codepipeline -> codedeploy -> ec2`), the notes name the lines from CodeDeploy to the first two copies of EC2 and the line from the function to DynamoDB.
+
+From left to right with two zones in Japanese, a source bucket and CodeDeploy deploying to ECS with the image pulled through a VPC endpoint, the line from ECS to the Aurora reader and the image pull are named when ECS is written without its kind:
+
+<!-- archwire-test: compile exit=0 -->
+```yaml
+flows:
+  - user -> cloudfront -> alb -> ecs -> aurora
+  - s3.source -> codepipeline -> codebuild -> ecr
+  - codepipeline -> codedeploy -> ecs
+  - ecs -> ecr
+set:
+  direction: right
+  lang: ja
+choose:
+  route.ecs.ecr: endpoint
+```
+
+Written as `ecs(fargate)`, the name under the icons is wider and the same definition is drawn without such notes, in English and in Japanese; in English it is the acceptance case `tests/cases/web-codedeploy-en-right`.
 
 The lines from the pipeline into the VPC go one to each copy of the part they deploy to, so a VPC with a pipeline can be a band of tracks taller than the same VPC without it, and its top-left corner stays where it was.
 
@@ -90,6 +143,6 @@ A connection or shape not listed in [Which connections are accepted](definition.
 - A main flow back to a part it left through a part outside the subnets of the VPC, such as `lambda.a -> sqs -> lambda.a`, stops with `UNSUPPORTED`.
 - A main flow that leaves the subnets of the VPC and comes back into them, such as `ecs -> s3 -> lambda` with the function reaching Aurora, stops with `UNSUPPORTED`. Leaving the subnets without coming back, or coming into them from outside, is drawn.
 - The settings of Security Lake's subscribers are not drawn; a function that reads the queue Security Lake notifies through can be drawn after it, as `securitylake -> sqs -> lambda`. Lake Formation, rollup Regions, Glue crawlers or jobs, and AI services are not drawn.
-- A CI/CD pipeline is drawn with CodePipeline, CodeBuild, CodeDeploy and ECR, and its source is an S3 bucket (`s3 -> codepipeline`) or not drawn. CodeCommit and sources outside AWS, such as GitHub, Bitbucket or GitLab, are not drawn. A blue/green deployment to ECS through CodeDeploy is one line, `codedeploy -> ecs`: the switch between the load balancer's target groups is not drawn. CodeBuild is drawn outside the VPC, and CodeBuild attached to a VPC is not drawn. A function pulling its container image from ECR (`lambda -> ecr`) stops with `UNSUPPORTED`, and the pipeline's artifact bucket is not drawn. CodePipeline does not deploy to a function directly: `codepipeline -> lambda` stops, and `codepipeline -> codedeploy -> lambda` is drawn.
+- A CI/CD pipeline is drawn with CodePipeline, CodeBuild, CodeDeploy and ECR, and its source is an S3 bucket (`s3 -> codepipeline`) or not drawn. CodeCommit and sources outside AWS, such as GitHub, Bitbucket or GitLab, are not drawn. A blue/green deployment to ECS through CodeDeploy is one line, `codedeploy -> ecs`: the switch between the load balancer's target groups is not drawn. CodeBuild is drawn outside the VPC, and CodeBuild attached to a VPC is not drawn. A function pulling its container image from ECR (`lambda -> ecr`) stops with `UNSUPPORTED`, and the pipeline's artifact bucket is not drawn. The pipeline's type (V1 or V2) is not drawn, although the Amazon EC2 and AWS Lambda deploy actions (`codepipeline -> ec2`, `codepipeline -> lambda`) work only in V2 type pipelines. A function that writes to the bucket the pipeline takes its source from, written with `lambda -> s3.source` and `s3.source -> codepipeline -> codedeploy -> lambda`, closes a loop of main flows and stops with `UNSUPPORTED`.
 - More than one VPC, Transit Gateway, on-premises networks, several accounts and other clouds are not drawn.
 - archwire does not simulate failures, show migration stages, compare a diagram with Terraform, or read a `.drawio` file back into a definition.
