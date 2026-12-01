@@ -383,8 +383,11 @@ def read_known(path):
 
 def expected_parts(cells):
     """What the file says the rendering must contain: labelled cells, edges and icons."""
+    # A frame is an AWS group shape, a container (like the AZ frame and the frame round a group
+    # of parts), or a cell other cells sit in.
     groups = {cid for cid, c in cells.items() if c.get("vertex") == "1" and
-              ("group" in (c.get("style") or "") or any(o.get("parent") == cid for o in cells.values()))}
+              ("group" in (c.get("style") or "") or "container=1" in (c.get("style") or "")
+               or any(o.get("parent") == cid for o in cells.values()))}
     labelled = {cid for cid, c in cells.items()
                 if (c.get("vertex") == "1" or c.get("edge") == "1") and (c.get("value") or "").strip()}
     edges = {cid for cid, c in cells.items() if c.get("edge") == "1"}
@@ -556,6 +559,17 @@ def self_test():
     got = outside_frames(frame_cells, {"in": (10, 10, 70, 70), "out": (250, 10, 310, 70)},
                          {"in": (0, 74, 80, 94)}, {"r": (0, 0, 300, 200)})
     assert got == ["out outside r"], got
+    # A dashed container frame, like the frame round a group of parts, counts as a frame with or
+    # without parts in it, and a part sticking out of it is found.
+    group_cells = {
+        "g": {"id": "g", "vertex": "1", "value": "CI/CD pipeline", "style": "fillColor=none;dashed=1;container=1"},
+        "p": {"id": "p", "vertex": "1", "value": "P", "parent": "g"},
+    }
+    assert "g" in expected_parts(group_cells)[0] and "g" not in expected_parts(group_cells)[3]
+    empty = {"g": group_cells["g"]}
+    assert "g" in expected_parts(empty)[0] and expected_parts(empty)[3] == set()
+    got = outside_frames(group_cells, {"p": (150, 10, 210, 70)}, {"p": (140, 74, 220, 94)}, {"g": (0, 0, 200, 120)})
+    assert got == ["p outside g"], got
     # A frame is checked against its parent frame, and a frame's name against the frame itself.
     nested = {
         "r": {"id": "r", "vertex": "1", "value": "Outer"},
@@ -612,6 +626,7 @@ def self_test():
     print("self-test: counts match -> exit 0; line e1 with 0 or 1 points -> exit 2 naming e1; flat boxes -> " + " | ".join(flat))
     print("self-test: short reads -> exit 2 with: " + " | ".join(short))
     print("self-test: m/l/h/v paths read, a curve is not read")
+    print("self-test: a dashed container frame counts as a frame with or without parts, and a part outside it is found")
     print("self-test: icons overlapping past 2px, texts past 1px, and parts outside their frame are found; "
           "known findings pass, unlisted ones fail, stale ones fail")
     print("self-test: through the real check() and main(): " + " | ".join(f"{k} -> exit {v}" for k, v in status_of))
