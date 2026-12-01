@@ -8,7 +8,7 @@ use crate::def::{Definition, Link, Ref, Rel};
 use crate::diag::Problem;
 use crate::ids::{copy_id, kind_hole};
 use crate::model::{Area, Edge, Model, Node, Tier};
-use crate::rules::{DerivedLink, DerivedRole, LinkRule, Place, Rules, Scope, Service};
+use crate::rules::{DerivedLink, DerivedRole, Followers, LinkRule, Place, Rules, Scope, Service, ZoneRoles};
 
 /// The letters after the Region of the zones a definition with a VPC uses, in order.
 const AZ_LETTERS: [&str; 3] = ["a", "c", "d"];
@@ -183,16 +183,21 @@ pub(super) fn vpc_model(def: &Definition, rules: &Rules, checked: &Checked) -> R
         area: area(r),
         undecided: open.iter().any(|(id, o)| o.name == r.name && !def.choose.contains_key(id)),
     };
-    // A part in a subnet: one per zone, a Writer and its Readers, or one spanning the zones.
+    // A part in a subnet: one per zone, a first copy and the copies after it with their roles
+    // (a Writer and its Readers, a primary and its standby), or one spanning the zones.
     let in_subnet = |r: &Ref, nodes: &mut Vec<Node>| {
         let place = svc(&r.service).place;
         if into_subnet(r) || (private(r) && place == Place::PerAz) {
             for i in 0..settings.azs {
                 nodes.push(written(r, copy_id(&r.name, &suffix(i)), Some(i), None));
             }
-        } else if private(r) && place == Place::WriterReader {
-            for i in 0..=settings.readers {
-                let role = if i == 0 { "writer" } else { "reader" };
+        } else if let Some(roles) = place.zone_roles().filter(|_| private(r)) {
+            let followers = match roles.followers {
+                Followers::Readers => settings.readers,
+                Followers::One => 1,
+            };
+            for i in 0..=followers {
+                let role = if i == 0 { roles.first } else { roles.rest };
                 nodes.push(written(r, copy_id(&r.name, &suffix(i)), Some(i), Some(role)));
             }
         } else {
@@ -225,8 +230,17 @@ pub(super) fn vpc_model(def: &Definition, rules: &Rules, checked: &Checked) -> R
         nodes.push(written(r, r.name.clone(), None, None));
     }
 
-    let writers = nodes.iter().any(|n| n.role.as_deref() == Some("writer"));
-    let replication = if writers { derived_line(rules, "writer", "reader", &mut missing) } else { None };
+    // The roles of the places drawn here, each once in the order of the services' first copies,
+    // with the line inference adds from the first copy to the copies after it.
+    let roles_of = |n: &Node| svc(&n.service).place.zone_roles().filter(|_| n.role.is_some());
+    let mut placed: Vec<ZoneRoles> = Vec::new();
+    for roles in nodes.iter().filter_map(roles_of) {
+        if !placed.contains(&roles) {
+            placed.push(roles);
+        }
+    }
+    let replication: Vec<(ZoneRoles, &DerivedLink)> =
+        placed.iter().filter_map(|roles| derived_line(rules, roles.first, roles.rest, &mut missing).map(|line| (*roles, line))).collect();
     if !missing.is_empty() {
         return Err(missing);
     }
@@ -235,6 +249,12 @@ pub(super) fn vpc_model(def: &Definition, rules: &Rules, checked: &Checked) -> R
     let mut edges: Vec<Edge> = Vec::new();
     let find = |id: &str| nodes.iter().find(|n| n.id == id).expect("edge ends are nodes");
     let copies = |part: &str| nodes.iter().filter(|n| n.part == part && !n.added).collect::<Vec<_>>();
+    // The copies a written line joins: all of them, except the copies after the first of a place
+    // whose rest takes no lines.
+    let joined = |part: &str| {
+        let takes = |n: &&Node| roles_of(n).is_none_or(|roles| roles.rest_takes_lines || n.role.as_deref() == Some(roles.first));
+        copies(part).into_iter().filter(takes).collect::<Vec<_>>()
+    };
     let add = |edges: &mut Vec<Edge>, from: &Node, to: &Node, rel: Rel, label: &str, hole: Option<String>, endpoint: bool| {
         if !edges.iter().any(|e| e.from == from.id && e.to == to.id && e.rel == rel) {
             edges.push(Edge { from: from.id.clone(), to: to.id.clone(), rel, label: label.to_string(), hole, endpoint });
@@ -258,22 +278,22 @@ pub(super) fn vpc_model(def: &Definition, rules: &Rules, checked: &Checked) -> R
         }
         let hole = route(l).filter(|_| answer(l).is_none());
         let endpoint = answer(l) == Some("endpoint");
-        for from in copies(&l.from.name) {
-            for to in copies(&l.to.name) {
+        for from in joined(&l.from.name) {
+            for to in joined(&l.to.name) {
                 add(&mut edges, from, to, l.rel, &line_label(rule, to), hole.clone(), endpoint);
             }
         }
     }
-    if let Some(rep) = replication {
-        for w in nodes.iter().filter(|n| n.role.as_deref() == Some("writer")) {
-            for r in nodes.iter().filter(|n| n.part == w.part && n.role.as_deref() == Some("reader")) {
+    for (roles, rep) in &replication {
+        for w in nodes.iter().filter(|n| roles_of(n) == Some(*roles) && n.role.as_deref() == Some(roles.first)) {
+            for r in nodes.iter().filter(|n| n.part == w.part && n.role.as_deref() == Some(roles.rest)) {
                 add(&mut edges, w, r, rep.rel, &rep.label, None, false);
             }
         }
     }
     if let (Some(g), Some(n), Some((out, up))) = (gateway, nat, egress_lines) {
         for name in &outbound {
-            for from in copies(name) {
+            for from in joined(name) {
                 let i = if settings.nat_single { 0 } else { from.az.unwrap_or(0) };
                 add(&mut edges, from, find(&nat_id(n, i)), out.rel, &out.label, None, false);
             }

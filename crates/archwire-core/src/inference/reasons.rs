@@ -80,16 +80,16 @@ pub(super) fn explain(def: &Definition, rules: &Rules, model: &Model, checked: &
         let place: Vec<String> = if let Some(rule) = attached_by(accepted, &r.name) {
             rule.from_subnet_rule.iter().chain(rule.from_copies_rule.iter()).cloned().collect()
         } else {
-            match (moved(accepted, &r.name), &s.place_rule, s.scope) {
+            match (moved(accepted, &r.name), s.place_rule.is_empty(), s.scope) {
                 (Some(rule), _, _) => rule.from_rule.iter().cloned().collect(),
-                (None, Some(id), _) => vec![id.clone()],
-                (None, None, Scope::Global) => vec!["global-service-outside-region".into()],
-                (None, None, Scope::Regional) => vec!["regional-service-outside-vpc".into()],
-                (None, None, Scope::Vpc) if private && s.place == Place::PerAz => vec!["compute-in-private".into()],
-                (None, None, Scope::Vpc) if private && s.place == Place::WriterReader => {
+                (None, false, _) => s.place_rule.clone(),
+                (None, true, Scope::Global) => vec!["global-service-outside-region".into()],
+                (None, true, Scope::Regional) => vec!["regional-service-outside-vpc".into()],
+                (None, true, Scope::Vpc) if private && s.place == Place::PerAz => vec!["compute-in-private".into()],
+                (None, true, Scope::Vpc) if private && s.place == Place::WriterReader => {
                     vec!["database-in-private".into(), "aurora-writer-reader".into()]
                 }
-                (None, None, Scope::Outside | Scope::Vpc) => Vec::new(),
+                (None, true, Scope::Outside | Scope::Vpc) => Vec::new(),
             }
         };
         for id in &place {

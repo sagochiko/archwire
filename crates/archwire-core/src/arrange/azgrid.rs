@@ -717,9 +717,10 @@ impl<'a> Grid<'a> {
                     r.kind = Kind::Out;
                     r.exit = Side::Right;
                     if m.nodes[f].az.is_some() && super::layered::only_inside(m, t) {
-                        // A part joined to the VPC alone sits right of it, so of a part's copies,
-                        // the one nearest the right side stands for them.
-                        r.drawn = self.group(f).nodes.iter().all(|&j| self.az(j) <= self.az(f));
+                        // A part joined to the VPC alone sits right of it, so of the copies of a
+                        // part that send this line, the one nearest the right side stands for them.
+                        let sends = |j: usize| m.edges.iter().any(|o| o.from == m.nodes[j].id && o.to == e.to && o.rel == e.rel);
+                        r.drawn = self.group(f).nodes.iter().all(|&j| self.az(j) <= self.az(f) || !sends(j));
                     }
                     if x == Place::Private && r.drawn && self.blocked(f) {
                         (r.kind, r.exit, r.band) = (Kind::OutTrack, Side::Bottom, Some(Band::Below(self.group(f).row)));

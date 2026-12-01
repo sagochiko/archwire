@@ -18,7 +18,53 @@ pub enum Subnet { Public, Private }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub enum Place { Single, Gateway, Span, PerAz, WriterReader }
+pub enum Place { Single, Gateway, Span, PerAz, WriterReader, PrimaryStandby }
+
+/// How many copies follow the first one of a place drawn with roles.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Followers {
+    /// One in each zone after the first, unless `set.readers` gives fewer.
+    Readers,
+    /// One, in the second zone.
+    One,
+}
+
+/// The roles of the copies of a part in the private subnets: the copy in the first zone has the
+/// role `first`, the copies after it the role `rest`. `rest_takes_lines` says whether the lines
+/// written to and from the part also join the copies after the first; when it is false they join
+/// the first copy only, and the rest are joined by the line inference adds between the roles.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ZoneRoles {
+    pub first: &'static str,
+    pub rest: &'static str,
+    pub followers: Followers,
+    pub rest_takes_lines: bool,
+}
+
+impl Place {
+    /// The roles of the copies of a place drawn with roles, or None for the others.
+    pub fn zone_roles(self) -> Option<ZoneRoles> {
+        match self {
+            Place::WriterReader => Some(ZoneRoles { first: "writer", rest: "reader", followers: Followers::Readers, rest_takes_lines: true }),
+            Place::PrimaryStandby => Some(ZoneRoles { first: "primary", rest: "standby", followers: Followers::One, rest_takes_lines: false }),
+            Place::Single | Place::Gateway | Place::Span | Place::PerAz => None,
+        }
+    }
+}
+
+/// One rule id or a list of them, read as a list.
+fn one_or_more<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<String>, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum OneOrMore {
+        One(String),
+        More(Vec<String>),
+    }
+    Ok(match OneOrMore::deserialize(d)? {
+        OneOrMore::One(id) => vec![id],
+        OneOrMore::More(ids) => ids,
+    })
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Lang { En, Ja }
@@ -73,9 +119,10 @@ pub struct Service {
     /// Main flows start here: every main flow must be reachable from a part of such a service.
     #[serde(default)]
     pub origin: bool,
-    /// The rule that gives the reason for where the part is drawn; without it the scope decides.
-    #[serde(default)]
-    pub place_rule: Option<String>,
+    /// The rules, in order, that give the reasons for where the part is drawn, written as one id
+    /// or a list; without them the scope and the place decide.
+    #[serde(default, deserialize_with = "one_or_more")]
+    pub place_rule: Vec<String>,
     /// For a service inference adds: the part it plays at the VPC's edge.
     #[serde(default)]
     pub derived_role: Option<DerivedRole>,
@@ -100,12 +147,12 @@ pub struct VpcReasons {
 }
 
 /// The roles a line inference adds may join.
-const DERIVED_ROLES: [&str; 5] = ["private", "egress_nat", "entry_gateway", "writer", "reader"];
+const DERIVED_ROLES: [&str; 7] = ["private", "egress_nat", "entry_gateway", "writer", "reader", "primary", "standby"];
 
 /// The roles a connection may give a label for, per role of its `to` part.
 const TO_ROLES: [&str; 2] = ["writer", "reader"];
 
-/// A line between parts inference adds: `from` and `to` are roles ("private", "egress_nat", "entry_gateway", "writer", "reader").
+/// A line between parts inference adds: `from` and `to` are roles ("private", "egress_nat", "entry_gateway", "writer", "reader", "primary", "standby").
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DerivedLink {
     pub from: String,
