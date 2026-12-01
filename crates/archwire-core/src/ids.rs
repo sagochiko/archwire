@@ -16,6 +16,11 @@ pub(crate) fn copy_id(part: &str, zone_suffix: &str) -> String {
     }
 }
 
+/// The id of the frame of a group: "group-cicd". No service is called `group`, so no part takes it.
+pub(crate) fn group_frame_id(group: &str) -> String {
+    format!("group-{group}")
+}
+
 /// The cell id of a line: "edge-<from>-to-<to>", unchanged.
 pub(crate) fn edge_id(from: &str, to: &str) -> String {
     format!("edge-{from}-to-{to}")

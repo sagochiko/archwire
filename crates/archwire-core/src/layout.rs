@@ -8,7 +8,7 @@ use crate::rules::{Lang, Rules, Service};
 pub struct Rect { pub x: i32, pub y: i32, pub w: i32, pub h: i32 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum FrameKind { Cloud, Region, Vpc, Az, PublicSubnet, PrivateSubnet }
+pub enum FrameKind { Cloud, Region, Vpc, Az, PublicSubnet, PrivateSubnet, Group }
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Frame { pub id: String, pub kind: FrameKind, pub label: String, pub rect: Rect, pub parent: Option<String> }

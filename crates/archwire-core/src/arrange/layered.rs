@@ -94,6 +94,8 @@ struct Block {
     across: i32,
     /// Where the VPC's top-left corner lies in the frame.
     vpc: Option<(i32, i32)>,
+    /// The group frames, in the frame's coordinates.
+    groups: Vec<Frame>,
 }
 
 /// The inside of a VPC laid out as one piece. It comes first among the parts of its rank.
@@ -473,6 +475,7 @@ pub(super) fn layered(model: &Model, rules: &Rules, axis: Axis, piece: Option<&P
     if let (Some(p), Some(o)) = (piece, origin) {
         frames.extend(p.placed.frames.iter().map(|f| Frame { rect: Rect { x: f.rect.x + o.0, y: f.rect.y + o.1, ..f.rect }, ..f.clone() }));
     }
+    frames.extend(block.groups.iter().map(|f| Frame { rect: Rect { x: f.rect.x + region.x, y: f.rect.y + region.y, ..f.rect }, ..f.clone() }));
     let layout = Layout { frames, icons };
 
     let col_x: Vec<i32> = block.ranks.iter().map(|c| region_u + c).collect();
@@ -756,16 +759,33 @@ fn lay_region(model: &Model, rules: &Rules, axis: Axis, piece: Option<&Piece>) -
     let (least_main, _) = uv(axis, (COL_STEP, ROW_STEP));
     let (start_main, start_cross) = uv(axis, (REGION_LEFT, REGION_TOP));
     let vpc_id = model.nodes.len();
-    // The parts only the VPC's parts are joined to sit right of the VPC, past room for the labels.
+    // The group frames and the parts in them: none without a VPC.
+    let groups = if piece.is_some() { super::group_parts(model, rules) } else { Vec::new() };
+    let grouped: Vec<bool> = (0..model.nodes.len()).map(|i| groups.iter().any(|g| g.members.contains(&i))).collect();
+    // The parts only the VPC's parts are joined to sit right of the VPC, past room for the labels;
+    // a part in a group sits in its frame instead.
     let lone: Vec<usize> = match piece {
-        Some(_) => (0..model.nodes.len()).filter(|&i| model.nodes[i].area == Area::Region && only_inside(model, i)).collect(),
+        Some(_) => (0..model.nodes.len()).filter(|&i| model.nodes[i].area == Area::Region && only_inside(model, i) && !grouped[i]).collect(),
         None => Vec::new(),
     };
-    let gap = out_gap(model, rules, &lone).max(r - ICON);
+    // The lines between the VPC and a group frame leave and enter its right side too, and run
+    // through the gap before the parts right of it, so the gap keeps a track for each beside the
+    // labels of the lines into those parts.
+    let to_group = model
+        .edges
+        .iter()
+        .filter(|e| e.rel == Rel::Main)
+        .filter(|e| match (model.nodes.iter().position(|n| n.id == e.from), model.nodes.iter().position(|n| n.id == e.to)) {
+            (Some(a), Some(b)) => (grouped[a] && inside(model, b)) || (inside(model, a) && grouped[b]),
+            _ => false,
+        })
+        .count() as i32;
+    let tracks = if lone.is_empty() || to_group == 0 { 0 } else { (to_group + 1) * super::azgrid::TRACK_STEP };
+    let gap = out_gap(model, rules, &lone).max(r - ICON) + tracks;
     let named = |i: usize| icon_of(model, rules, i, icon_at(0, 0), None);
     // The parts only the VPC's parts are joined to sit right of it: they widen its block, never heighten it.
     let lone_right = lone.iter().map(|&i| spans(&named(i)).0 .1).max().map_or(0, |end| gap + end);
-    let f = flow_of(model, piece, axis, lone_right, gap);
+    let f = flow_of(model, piece, axis, lone_right, gap, &grouped);
     let vs = rows(&f, r, true);
 
     // Main ranks: their lengths come from the main parts alone, so side parts never move them.
@@ -776,7 +796,8 @@ fn lay_region(model: &Model, rules: &Rules, axis: Axis, piece: Option<&Piece>) -
     let ranks = f.col.iter().copied().max().unwrap_or(0);
     let mut span = vec![(0, ICON); ranks + 1];
     let mut line = vec![(0, ICON); ranks + 1];
-    for (k, &i) in f.parts.iter().enumerate() {
+    // A group's parts keep the room their frame takes: they move the ranks of no other part.
+    for (k, &i) in f.parts.iter().enumerate().filter(|&(_, &i)| i == vpc_id || !grouped[i]) {
         span[f.col[k]] = widen(span[f.col[k]], main(i));
         line[f.col[k]] = widen(line[f.col[k]], on_line(i));
     }
@@ -792,7 +813,8 @@ fn lay_region(model: &Model, rules: &Rules, axis: Axis, piece: Option<&Piece>) -
     let (frame_main, frame_cross) = uv(axis, (CLOUD_INSET, frame_name_box(&region_probe).h + FRAME_ROOM));
     let mut u = vec![0; ranks + 1];
     if ranks > 0 {
-        let first: Vec<usize> = f.parts.iter().enumerate().filter(|&(k, _)| f.col[k] == 1).map(|(_, &i)| i).collect();
+        // A part in a group keeps the room its frame takes instead.
+        let first: Vec<usize> = f.parts.iter().enumerate().filter(|&(k, &i)| f.col[k] == 1 && !(i != vpc_id && grouped[i])).map(|(_, &i)| i).collect();
         // Across the page with no line coming in, the first parts and their names keep the room
         // the frame keeps on its far side.
         let lead = if axis == Axis::Right && entered_parts(model).is_empty() { REGION_RIGHT - span[1].0 } else { start_main };
@@ -807,7 +829,7 @@ fn lay_region(model: &Model, rules: &Rules, axis: Axis, piece: Option<&Piece>) -
             .iter()
             .filter(|e| e.rel == Rel::Main)
             .filter_map(|e| Some((unit(&e.from)?, unit(&e.to)?, e.label.as_str())))
-            .filter(|&(a, b, _)| f.col[a.0] == c && f.col[b.0] == c + 1)
+            .filter(|&(a, b, _)| f.col[a.0] == c && f.col[b.0] == c + 1 && !grouped[a.1] && !grouped[b.1])
             .collect();
         let label = lines.iter().map(|l| uv(axis, wire_text_size(&rules.text(l.2, model.lang))).0).max().unwrap_or(0);
         let bending = lines.iter().filter(|&&(a, b, _)| vs[a.0] + off(a.1) != vs[b.0] + off(b.1)).count() as i32;
@@ -852,13 +874,43 @@ fn lay_region(model: &Model, rules: &Rules, axis: Axis, piece: Option<&Piece>) -
     let block_at = f.parts.iter().position(|&i| i == vpc_id).map(|k| (u[f.col[k]], vs[k]));
     let mut spots: Vec<(usize, i32, i32)> = f.parts.iter().enumerate().filter(|&(_, &i)| i != vpc_id).map(|(k, &i)| (i, if near[k] { near_u[f.col[k]] } else { u[f.col[k]] }, vs[k])).collect();
 
+    // A group's parts move together, so their frame starts no nearer the Region's side along the
+    // main axis than a frame in the Region does, and keeps `group_gap` from the VPC across.
+    let mut group_far = None;
+    if let Some((_, bv)) = block_at.filter(|_| !groups.is_empty()) {
+        let vpc_far = bv + uv(axis, (piece.map_or(0, |p| p.placed.w) + lone_right, piece.map_or(0, |p| p.placed.h))).1;
+        let need = vpc_far + group_gap(model, rules, axis, &grouped);
+        for g in &groups {
+            let at = |spots: &[(usize, i32, i32)]| -> Vec<Icon> {
+                spots.iter().filter(|s| g.members.contains(&s.0)).map(|&(i, cu, cv)| {
+                    let (x, y) = uv(axis, (cu, cv));
+                    icon_of(model, rules, i, icon_at(x, y), None)
+                }).collect()
+            };
+            let beside = group_beside(model, rules, axis, &g.members);
+            let Some(frame) = group_rect(&at(&spots), &rules.text(&group_label(rules, &g.key), model.lang), beside) else { continue };
+            let (fu, fv) = uv(axis, (frame.x, frame.y));
+            let (du, dv) = ((frame_main - fu).max(0), (need - fv).max(0));
+            for s in spots.iter_mut().filter(|s| g.members.contains(&s.0)) {
+                (s.1, s.2) = (s.1 + du, s.2 + dv);
+            }
+            let moved = group_rect(&at(&spots), &rules.text(&group_label(rules, &g.key), model.lang), beside).expect("members are placed");
+            let far = uv(axis, (moved.x + moved.w, moved.y + moved.h)).1;
+            group_far = Some(group_far.map_or(far, |g: i32| g.max(far)));
+        }
+    }
+
     // Side parts take one step across past the main parts, at the rank of the part their first
     // side line joins, or the next rank on where their names keep clear of the side parts placed
-    // before them, or past the last rank.
+    // before them, or past the last rank. Past a group frame, they keep clear of it.
     let sides: Vec<usize> = (0..model.nodes.len())
         .filter(|&i| model.nodes[i].area == Area::Region && !f.parts.contains(&i) && !lone.contains(&i))
         .collect();
     let side_v = f.parts.iter().enumerate().map(|(k, _)| vs[k] + f.step(k, r)).max().unwrap_or(0);
+    let side_v = match group_far {
+        Some(far) => sides.iter().map(|&i| far + FRAME_ROOM - uv(axis, spans(&named(i))).1 .0).fold(side_v, i32::max),
+        None => side_v,
+    };
     let mut placed: Vec<(i32, Span)> = Vec::new();
     let mut extra: Vec<i32> = Vec::new();
     for &i in &sides {
@@ -980,7 +1032,97 @@ fn lay_region(model: &Model, rules: &Rules, axis: Axis, piece: Option<&Piece>) -
     let mut centres: Vec<i32> = u[1..].iter().copied().chain(extra).chain(near_ranks).map(|c| c + ICON / 2 + shift_main).collect();
     centres.sort_unstable();
     centres.dedup();
-    Block { w: bw, h: bh, icons, ranks: centres, across, vpc }
+    // Each group frame closes round its parts, and the Region round the frame with its own margins.
+    let mut frames = Vec::new();
+    for g in &groups {
+        let ids: Vec<&str> = g.members.iter().map(|&i| model.nodes[i].id.as_str()).collect();
+        let held: Vec<Icon> = icons.iter().filter(|ic| ids.contains(&ic.id.as_str())).cloned().collect();
+        let Some(rect) = group_rect(&held, &rules.text(&group_label(rules, &g.key), model.lang), group_beside(model, rules, axis, &g.members)) else { continue };
+        bw = bw.max(rect.x + rect.w + REGION_RIGHT);
+        bh = bh.max(rect.y + rect.h + REGION_BOTTOM);
+        for ic in icons.iter_mut().filter(|ic| ids.contains(&ic.id.as_str())) {
+            ic.parent = Some(g.frame.clone());
+        }
+        frames.push(Frame { id: g.frame.clone(), kind: FrameKind::Group, label: rules.text(&group_label(rules, &g.key), model.lang), rect, parent: Some(REGION_FRAME.into()) });
+    }
+    Block { w: bw, h: bh, icons, ranks: centres, across, vpc, groups: frames }
+}
+
+/// From a group frame's sides to the icons and names in it, and from its top to the first icons
+/// past its name.
+const GROUP_PAD: i32 = 20;
+
+/// The labels.toml key of the name of group `key`.
+fn group_label(rules: &Rules, key: &str) -> String {
+    rules.groups().iter().find(|g| g.key == key).map_or_else(|| key.to_string(), |g| g.label.clone())
+}
+
+/// The frame round `icons` and their names: `GROUP_PAD` on every side and the frame's name above
+/// them, wide enough for the name, with the icons in the middle across. None for no icons.
+///
+/// `beside` is how far right of a part's centre the label of a line straight down out of it
+/// reaches: the frame keeps that and `LABEL_ROOM` on both sides of the parts' centres, so the
+/// labels stay inside and the parts stay in the middle.
+fn group_rect(icons: &[Icon], name: &str, beside: i32) -> Option<Rect> {
+    let boxes: Vec<Rect> = icons.iter().flat_map(|i| [i.rect, name_area(i)]).collect();
+    let centres = || icons.iter().map(|i| i.rect.x + ICON / 2);
+    let reach = if beside > 0 { beside + LABEL_ROOM } else { 0 };
+    let (left, right) = (boxes.iter().map(|r| r.x).min()?, boxes.iter().map(|r| r.x + r.w).max()?);
+    // The same room on both sides of the icons and names, at least `GROUP_PAD`.
+    let room = GROUP_PAD.max(left - (centres().min()? - reach)).max(centres().max()? + reach - right);
+    let (x0, x1) = (left - room, right + room);
+    let probe = Frame { id: String::new(), kind: FrameKind::Group, label: name.to_string(), rect: icon_at(0, 0), parent: None };
+    let head = frame_name_box(&probe).h + GROUP_PAD;
+    let y0 = icons.iter().map(|i| i.rect.y).min()? - head;
+    let y1 = boxes.iter().map(|r| r.y + r.h).max()? + GROUP_PAD;
+    // A name wider than the parts widens the frame on both sides alike.
+    let wide = (frame_name_box(&probe).w + FRAME_ROOM - (x1 - x0)).max(0);
+    let (x0, x1) = (x0 - wide / 2, x1 + wide - wide / 2);
+    Some(Rect { x: x0, y: y0, w: x1 - x0, h: y1 - y0 })
+}
+
+/// Room between a line's label and the side of a group frame.
+const LABEL_ROOM: i32 = 10;
+
+/// Top to bottom, how far right of a part's centre the widest label of a main line between two
+/// parts of the group reaches, written beside the line; 0 left to right, where such labels sit
+/// above the lines between the ranks.
+fn group_beside(model: &Model, rules: &Rules, axis: Axis, members: &[usize]) -> i32 {
+    if axis == Axis::Right {
+        return 0;
+    }
+    let ids: Vec<&str> = members.iter().map(|&i| model.nodes[i].id.as_str()).collect();
+    model
+        .edges
+        .iter()
+        .filter(|e| e.rel == Rel::Main && ids.contains(&e.from.as_str()) && ids.contains(&e.to.as_str()) && !e.label.is_empty())
+        .map(|e| {
+            let a = wire_label_area(&rules.text(&e.label, model.lang), (0, 0), false, false);
+            a.x + a.w
+        })
+        .max()
+        .unwrap_or(0)
+}
+
+/// The room across between the VPC and a group frame beside it: for the labels of the lines
+/// between them, written beside the lines across the gap.
+fn group_gap(model: &Model, rules: &Rules, axis: Axis, grouped: &[bool]) -> i32 {
+    let index = |id: &str| model.nodes.iter().position(|n| n.id == id);
+    let label = model
+        .edges
+        .iter()
+        .filter(|e| match (index(&e.from), index(&e.to)) {
+            (Some(a), Some(b)) => (grouped[a] && inside(model, b)) || (inside(model, a) && grouped[b]),
+            _ => false,
+        })
+        .map(|e| uv(axis, wire_text_size(&rules.text(&e.label, model.lang))).1)
+        .max()
+        .unwrap_or(0);
+    let note = uv(axis, wire_text_size(&rules.text("from_all_azs", model.lang))).1;
+    match axis {
+        Axis::Down => OUT_GAP.max(label.max(0) + note + WIRE_ROOM),
+        Axis::Right => (label + note).max(0) + 2 * WIRE_ROOM,
+    }
 }
 
 /// Whether two parts of one column in one frame have their tops less than a row's step apart.
@@ -1067,16 +1209,21 @@ pub(super) fn cross_step(model: &Model, rules: &Rules, axis: Axis) -> i32 {
 /// predecessors in the Region. Lines from outside the Region do not count.
 #[cfg(test)]
 pub(super) fn flow(model: &Model) -> Flow {
-    flow_of(model, None, Axis::Right, 0, 0)
+    flow_of(model, None, Axis::Right, 0, 0, &[])
 }
 
 /// Like `flow`, with the VPC as one part, standing at the index one past the model's nodes, for
 /// every part inside it, and `room` across after it. Parts only the VPC's parts are joined to are
 /// left out: they sit right of the VPC, taking `lone_right` past its right side.
-fn flow_of(model: &Model, piece: Option<&Piece>, axis: Axis, lone_right: i32, room: i32) -> Flow {
+///
+/// `grouped` marks the parts in a group frame (empty when there is none). A main line between a
+/// part in a group and a part outside it does not rank either part, so the group is ranked on its
+/// own: its first rank is the VPC's, and its parts come last in each rank, past the VPC across.
+fn flow_of(model: &Model, piece: Option<&Piece>, axis: Axis, lone_right: i32, room: i32, grouped: &[bool]) -> Flow {
     let vpc_id = model.nodes.len();
+    let in_group = |i: usize| grouped.get(i).copied().unwrap_or(false);
     let mut parts: Vec<usize> = (0..model.nodes.len())
-        .filter(|&i| model.nodes[i].area == Area::Region && on_main(model, &model.nodes[i].id) && !(piece.is_some() && only_inside(model, i)))
+        .filter(|&i| model.nodes[i].area == Area::Region && on_main(model, &model.nodes[i].id) && !(piece.is_some() && only_inside(model, i) && !in_group(i)))
         .collect();
     let index = |id: &str| model.nodes.iter().position(|n| n.id == id);
     // The VPC stands in the flow whenever it is drawn, also when no main line enters or leaves
@@ -1091,6 +1238,9 @@ fn flow_of(model: &Model, piece: Option<&Piece>, axis: Axis, lone_right: i32, ro
     let (mut preds, mut succs): (Vec<Vec<Link>>, Vec<Vec<Link>>) = (vec![Vec::new(); n], vec![Vec::new(); n]);
     for e in model.edges.iter().filter(|e| e.rel == Rel::Main) {
         let (Some(ia), Some(ib)) = (index(&e.from), index(&e.to)) else { continue };
+        if in_group(ia) != in_group(ib) {
+            continue;
+        }
         if let (Some(a), Some(b)) = (local(ia), local(ib)) {
             let d = off(ia) - off(ib);
             if a != b && !succs[a].contains(&(b, -d)) {
@@ -1101,10 +1251,18 @@ fn flow_of(model: &Model, piece: Option<&Piece>, axis: Axis, lone_right: i32, ro
     }
     // The accepted main pairs have no cycle, so n rounds settle the longest paths in any order.
     let mut col = vec![1usize; n];
-    for _ in 0..n {
-        for i in 0..n {
-            col[i] = preds[i].iter().map(|&(p, _)| col[p] + 1).max().unwrap_or(1);
+    let settle = |col: &mut Vec<usize>, least: &[usize]| {
+        for _ in 0..n {
+            for i in 0..n {
+                col[i] = preds[i].iter().map(|&(p, _)| col[p] + 1).max().unwrap_or(1).max(least[i]);
+            }
         }
+    };
+    settle(&mut col, &vec![1; n]);
+    // The group's parts start at the VPC's rank, so they stand beside it.
+    if let Some(k) = parts.iter().position(|&p| p == vpc_id).filter(|_| parts.iter().any(|&p| p != vpc_id && in_group(p))) {
+        let least: Vec<usize> = (0..n).map(|i| if parts[i] != vpc_id && in_group(parts[i]) { col[k] } else { 1 }).collect();
+        settle(&mut col, &least);
     }
     // A rank after the first is put in the order of its parts' predecessors in the rank before,
     // by the middle of the first and the last of them, in model order between parts level so,
@@ -1144,6 +1302,18 @@ fn flow_of(model: &Model, piece: Option<&Piece>, axis: Axis, lone_right: i32, ro
                 rank = sorted;
             }
         }
+        // The group's parts come last in the rank, so nothing outside the group stands past them;
+        // of those, the ones joined to a part inside the VPC come first, nearest the VPC, so
+        // their lines into it do not cross the group's own lines.
+        let to_vpc = |p: usize| model.edges.iter().any(|e| {
+            e.rel == Rel::Main
+                && ((e.from == model.nodes[p].id && index(&e.to).is_some_and(|t| inside(model, t)))
+                    || (e.to == model.nodes[p].id && index(&e.from).is_some_and(|f| inside(model, f))))
+        });
+        rank.sort_by_key(|&i| {
+            let grouped = parts[i] != vpc_id && in_group(parts[i]);
+            (grouped, grouped && !to_vpc(parts[i]))
+        });
         for (k, &i) in rank.iter().enumerate() {
             pos[i] = k;
         }
@@ -1735,7 +1905,7 @@ set:
   - lambda.a -> dynamodb.y
 ";
         let (m, p) = placed(src);
-        assert!(check(&m, &p).is_empty());
+        assert!(check(&m, &Rules::builtin(), &p).is_empty());
         assert!(at(&p, "lambda.b").y < at(&p, "lambda.a").y);
     }
 
@@ -1792,7 +1962,7 @@ set:
     fn names_at_the_longest_allowed_do_not_overlap() {
         let long = "a".repeat(crate::def::MAX_TAG);
         let (m, p) = placed(&format!("flows:\n  - user -> apigateway(http) -> lambda.{long} -> dynamodb.{long}\n  - lambda.{long} -> dynamodb.b{}\n", &long[1..]));
-        assert!(check(&m, &p).is_empty());
+        assert!(check(&m, &Rules::builtin(), &p).is_empty());
         assert_names_apart(&p);
         assert!(p.col_x.windows(2).all(|w| w[1] - w[0] >= COL_STEP), "{:?}", p.col_x);
     }
@@ -1817,7 +1987,7 @@ set:
                 waf = t("w"), acm = t("k"), cog = t("g"), cw = t("x"), cw2 = t("y"),
             );
             let (m, p) = placed(&src);
-            assert!(check(&m, &p).is_empty(), "{c}");
+            assert!(check(&m, &Rules::builtin(), &p).is_empty(), "{c}");
             assert_names_apart(&p);
         }
     }
@@ -1938,7 +2108,7 @@ set:
                 }
             }
         }
-        assert!(check(m, p).is_empty());
+        assert!(check(m, &Rules::builtin(), p).is_empty());
     }
     fn assert_clean(src: &str) {
         let (m, p, w, notes) = drawn(src);
@@ -2380,7 +2550,7 @@ set:
         ] {
             let (m, p) = placed(src);
             assert_eq!(p.layout.frames.iter().any(|f| f.id == "region"), region, "{src}");
-            assert!(check(&m, &p).is_empty(), "{src}");
+            assert!(check(&m, &Rules::builtin(), &p).is_empty(), "{src}");
         }
         // Without a Region frame, the AWS Cloud frame holds the global column and its own name.
         let (_, p) = placed("flows:\n  - user -> cloudfront\n");
@@ -2411,7 +2581,7 @@ set:
     #[test]
     fn a_finished_layout_passes_its_own_check_and_comes_out_the_same_twice() {
         let (m, p) = placed(TARGET);
-        assert!(check(&m, &p).is_empty());
+        assert!(check(&m, &Rules::builtin(), &p).is_empty());
         assert_eq!(placed(TARGET).1, p);
     }
 

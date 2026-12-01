@@ -10,10 +10,13 @@ use crate::diag::Problem;
 use crate::layout::{FrameKind, Icon, Layout, Rect};
 use crate::measure::{frame_name_box, name_area};
 use crate::model::{Area, Axis, Model, Tier};
+use crate::rules::Rules;
 
 /// The must-hold conditions on a finished placement; empty when all hold.
-pub(crate) fn check(model: &Model, placement: &Placement) -> Vec<Problem> {
+pub(crate) fn check(model: &Model, rules: &Rules, placement: &Placement) -> Vec<Problem> {
     let layout = &placement.layout;
+    let groups = super::group_parts(model, rules);
+    let group_of = |i: usize| groups.iter().find(|g| g.members.contains(&i));
     let mut out = Vec::new();
     let ids: Vec<&str> = layout.frames.iter().map(|f| f.id.as_str()).chain(layout.icons.iter().map(|i| i.id.as_str())).collect();
     for (k, id) in ids.iter().enumerate() {
@@ -51,10 +54,11 @@ pub(crate) fn check(model: &Model, placement: &Placement) -> Vec<Problem> {
     }
     // The frame a part sits in is the one the model gives it: inside the VPC, the subnet of its
     // tier in its zone, and the VPC itself for the entry gateway and for parts spanning the zones.
-    for n in &model.nodes {
+    for (k, n) in model.nodes.iter().enumerate() {
         let want = match (n.area, n.az) {
             (Area::Outside, _) => None,
             (Area::Cloud, _) => Some(CLOUD_FRAME.to_string()),
+            (Area::Region, _) if group_of(k).is_some() => group_of(k).map(|g| g.frame.clone()),
             (Area::Region, _) => Some(REGION_FRAME.to_string()),
             (Area::VpcEdge, _) | (Area::Subnet(_), None) => Some(VPC_FRAME.to_string()),
             (Area::Subnet(tier), Some(k)) => Some(subnet_id(model, tier, k)),
@@ -72,6 +76,24 @@ pub(crate) fn check(model: &Model, placement: &Placement) -> Vec<Problem> {
             if let Some((i, label)) = icons.iter().zip(&labels).find(|(i, _)| i.id == n.id) {
                 if overlaps(i.rect, vpc) || overlaps(*label, vpc) {
                     out.push(failed(&i.id, i.id.clone(), "staying out of the VPC's frame"));
+                }
+            }
+        }
+    }
+    // A group frame keeps out of the VPC's frame, and a part outside the group keeps its icon and
+    // name out of the group's frame, so the frame holds the group's parts alone.
+    for g in &groups {
+        let Some(rect) = frame(&g.frame) else {
+            out.push(failed(&g.frame, g.frame.clone(), "a frame for the parts of its group"));
+            continue;
+        };
+        if frame(VPC_FRAME).is_some_and(|vpc| overlaps(rect, vpc)) {
+            out.push(failed(&g.frame, g.frame.clone(), "staying out of the VPC's frame"));
+        }
+        for (_, n) in model.nodes.iter().enumerate().filter(|(k, _)| !g.members.contains(k)) {
+            if let Some((i, label)) = icons.iter().zip(&labels).find(|(i, _)| i.id == n.id) {
+                if overlaps(i.rect, rect) || overlaps(*label, rect) {
+                    out.push(failed(&i.id, format!("{} and {}", i.id, g.frame), "staying out of the group's frame"));
                 }
             }
         }
@@ -97,7 +119,7 @@ pub(crate) fn check(model: &Model, placement: &Placement) -> Vec<Problem> {
     out.extend(zones_kept(model, layout));
     out.extend(lanes_kept(model, placement));
     out.extend(gates_kept(model, placement));
-    out.extend(along_the_axis(model, placement));
+    out.extend(along_the_axis(model, placement, &groups));
     out
 }
 
@@ -240,16 +262,42 @@ fn gates_kept(model: &Model, placement: &Placement) -> Vec<Problem> {
 /// VPC's own arrangement and left out. A part joined to the VPC's parts alone sits right of the
 /// VPC, level with a row inside it, so it starts past the VPC's frame along either axis and its
 /// lines need no exception.
-fn along_the_axis(model: &Model, placement: &Placement) -> Vec<Problem> {
+///
+/// A main line between a part in a group and a part outside it does not rank them, so it may run
+/// back along the axis and is left out. Such a line into or out of the VPC must instead reach
+/// round to the group: the group's frame lies past the VPC across the main axis (right of it when
+/// lines run down, below it when they run right), and the line crosses the VPC's side at a gate
+/// on its right side, the side the router leads it from toward the frame. A line to a part
+/// outside the VPC needs no more: no part outside the group lies in its frame.
+fn along_the_axis(model: &Model, placement: &Placement, groups: &[super::GroupParts]) -> Vec<Problem> {
     let layout = &placement.layout;
     let index = |id: &str| model.nodes.iter().position(|n| n.id == id);
     let inside = |i: usize| matches!(model.nodes[i].area, Area::VpcEdge | Area::Subnet(_));
     let vpc = layout.frames.iter().find(|f| f.id == VPC_FRAME).map(|f| f.rect);
+    let group_of = |i: usize| groups.iter().find(|g| g.members.contains(&i));
     let mut out = Vec::new();
     for pl in &placement.lines {
         let e = &model.edges[pl.edge];
         let (Some(f), Some(t)) = (index(&e.from), index(&e.to)) else { continue };
         if e.rel != Rel::Main || (inside(f) && inside(t)) {
+            continue;
+        }
+        if group_of(f).map(|g| &g.frame) != group_of(t).map(|g| &g.frame) {
+            let g = group_of(f).or(group_of(t)).expect("one end is in a group");
+            if inside(f) || inside(t) {
+                let line = edge_id(&e.from, &e.to);
+                let frame = layout.frames.iter().find(|x| x.id == g.frame).map(|x| x.rect);
+                let past = match (vpc, frame, pl.axis) {
+                    (Some(v), Some(r), Axis::Down) => r.x >= v.x + v.w,
+                    (Some(v), Some(r), Axis::Right) => r.y >= v.y + v.h,
+                    _ => false,
+                };
+                let gate = placement.crossings.iter().find(|c| c.edge == pl.edge).map(|c| c.through.gate);
+                let right_side = matches!((vpc, gate), (Some(v), Some((gx, _))) if gx == v.x + v.w);
+                if !past || !right_side {
+                    out.push(failed(&line, line.clone(), "running round the VPC to its group"));
+                }
+            }
             continue;
         }
         let place = |i: usize| if inside(i) { vpc } else { layout.icons.iter().find(|ic| ic.id == model.nodes[i].id).map(|ic| ic.rect) };
@@ -357,13 +405,13 @@ mod tests {
         let (m, p) = placed(TARGET);
         let mut l = p.layout.clone();
         change(&mut l);
-        check(&m, &Placement { layout: l, ..p })
+        check(&m, &Rules::builtin(), &Placement { layout: l, ..p })
     }
     fn icon_mut<'a>(l: &'a mut Layout, id: &str) -> &'a mut Icon {
         l.icons.iter_mut().find(|i| i.id == id).unwrap()
     }
     fn check_layout(m: &Model, p: &Placement, l: Layout) -> Vec<Problem> {
-        check(m, &Placement { layout: l, ..p.clone() })
+        check(m, &Rules::builtin(), &Placement { layout: l, ..p.clone() })
     }
 
     /// A layout with a VPC: the web example running down, and its representative lines.
@@ -440,9 +488,9 @@ mod tests {
     /// The web example running down, with `change` applied to its placement by hand.
     fn web_broken(change: impl Fn(&mut Placement)) -> Vec<Problem> {
         let (m, mut p) = web_along(Axis::Down);
-        assert_eq!(check(&m, &p), Vec::new());
+        assert_eq!(check(&m, &Rules::builtin(), &p), Vec::new());
         change(&mut p);
-        check(&m, &p)
+        check(&m, &Rules::builtin(), &p)
     }
     fn says(got: &[Problem], at: &str, what: &str) -> bool {
         got.iter().any(|e| e.code == "LAYOUT_FAILED" && e.at.as_deref() == Some(at) && e.message.contains(what))
@@ -467,12 +515,12 @@ mod tests {
     #[test]
     fn check_finds_an_empty_subnet_frame() {
         let (m, mut p) = mix();
-        assert_eq!(check(&m, &p), Vec::new());
+        assert_eq!(check(&m, &Rules::builtin(), &p), Vec::new());
         let (az, pri) = (frame_rect(&p, "az-1a"), frame_rect(&p, "pri-1a"));
         // Below the private subnet, inside the zone: clear of every icon and name.
         let rect = Rect { x: pri.x, y: pri.y + pri.h + 2, w: pri.w, h: az.y + az.h - (pri.y + pri.h) - 4 };
         p.layout.frames.push(crate::layout::Frame { id: "pub-1a".into(), kind: crate::layout::FrameKind::PublicSubnet, label: "Public".into(), rect, parent: Some("az-1a".into()) });
-        let got = check(&m, &p);
+        let got = check(&m, &Rules::builtin(), &p);
         assert!(says(&got, "pub-1a", "parts in its tier"), "{got:?}");
     }
 
@@ -560,11 +608,11 @@ mod tests {
     #[test]
     fn check_finds_a_main_line_against_the_axis() {
         let (m, mut p) = web_along(Axis::Right);
-        assert_eq!(check(&m, &p), Vec::new());
+        assert_eq!(check(&m, &Rules::builtin(), &p), Vec::new());
         let (u, c) = (p.layout.rect("user").x, p.layout.rect("cloudfront").x);
         icon_mut(&mut p.layout, "user").rect.x = c;
         icon_mut(&mut p.layout, "cloudfront").rect.x = u;
-        let got = check(&m, &p);
+        let got = check(&m, &Rules::builtin(), &p);
         assert!(says(&got, "edge-user-to-cloudfront", "running along the axis"), "{got:?}");
     }
 
@@ -574,11 +622,11 @@ mod tests {
     fn check_finds_a_line_into_the_vpc_against_the_axis() {
         let m = super::super::azgrid::tests::smallest_mix("lambda");
         let mut p = super::super::arrange(&m, &crate::rules::Rules::builtin(), Axis::Right).unwrap();
-        assert_eq!(check(&m, &p), Vec::new());
+        assert_eq!(check(&m, &Rules::builtin(), &p), Vec::new());
         // API Gateway moved past the VPC's far side, so the VPC comes first along the axis.
         let v = frame_rect(&p, "vpc");
         icon_mut(&mut p.layout, "apigateway").rect.x = v.x + v.w + 10;
-        let got = check(&m, &p);
+        let got = check(&m, &Rules::builtin(), &p);
         assert!(says(&got, "edge-apigateway-to-lambda-1a", "running along the axis"), "{got:?}");
     }
 

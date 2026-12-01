@@ -276,6 +276,8 @@ struct Grid<'a> {
     clear_names: bool,
     entry_half: i32,
     reps: Vec<usize>,
+    /// The model nodes in a group frame.
+    grouped: Vec<usize>,
 }
 
 /// The inside of the VPC, or LAYOUT_FAILED naming a line that no widening keeps clear of a part
@@ -407,7 +409,8 @@ impl<'a> Grid<'a> {
         // With two zones, one part spanning them sits on the boundary between the zones; two or
         // more take the row above the zones, as with three zones.
         let boundary = model.azs.len() == 2 && groups.iter().filter(|g| g.place == Place::Span).count() == 1;
-        let mut g = Grid { model, rules, axis, boundary, groups, group_of, public, private, rows, col_half, names_right, clear_names, entry_half, reps: Vec::new() };
+        let grouped: Vec<usize> = super::group_parts(model, rules).into_iter().flat_map(|g| g.members).collect();
+        let mut g = Grid { model, rules, axis, boundary, groups, group_of, public, private, rows, col_half, names_right, clear_names, entry_half, reps: Vec::new(), grouped };
         let lines = g.drawn_inside();
         g.reps = lines.iter().map(|l| l.rep).collect();
         if !g.clear_names {
@@ -619,8 +622,11 @@ impl<'a> Grid<'a> {
                 continue;
             }
             // A part outside attached to a part spanning the zones: its line is laid out from that part
-            // out, as a side line out of it would be.
-            let flipped = e.rel == Rel::Assoc && pf.is_none() && pt == Some(Place::Span);
+            // out, as a side line out of it would be. So is a main line from a part in a group frame
+            // into a private part: the frame stands past the VPC's right side, so the line comes in
+            // there, as a line out to it would leave.
+            let from_group = e.rel == Rel::Main && pf.is_none() && pt == Some(Place::Private) && self.grouped.contains(&f);
+            let flipped = (e.rel == Rel::Assoc && pf.is_none() && pt == Some(Place::Span)) || from_group;
             if flipped {
                 (f, t, pf, pt) = (t, f, pt, pf);
             }

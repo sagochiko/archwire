@@ -198,3 +198,62 @@ fn pipelines_beside_the_usual_shapes_draw_cleanly() {
         }
     }
 }
+
+/// The placement of `WEB_PIPELINE` and its model, along `axis`.
+fn placed(axis: Axis) -> (crate::model::Model, super::Placement) {
+    let r = Rules::builtin();
+    let m = crate::inference::infer(&crate::def::parse(WEB_PIPELINE).unwrap(), &r).0.unwrap();
+    let p = super::arrange(&m, &r, axis).unwrap();
+    (m, p)
+}
+
+fn whats(problems: &[crate::diag::Problem]) -> Vec<String> {
+    problems.iter().map(|p| p.message.clone()).collect()
+}
+
+// Fails if the layout's check lets a part outside the pipeline into the pipeline's frame, or lets
+// the frame come into the VPC's frame.
+#[test]
+fn the_check_keeps_other_parts_and_the_vpc_out_of_the_frame() {
+    let r = Rules::builtin();
+    for axis in [Axis::Down, Axis::Right] {
+        let (m, p) = placed(axis);
+        assert!(super::check::check(&m, &r, &p).is_empty(), "{axis:?}");
+        let g = p.layout.rect("group-cicd");
+        let mut moved = p.clone();
+        let cf = moved.layout.icons.iter_mut().find(|i| i.id == "cloudfront").unwrap();
+        (cf.rect.x, cf.rect.y) = (g.x + g.w - 70, g.y + g.h - 100);
+        let got = whats(&super::check::check(&m, &r, &moved));
+        assert!(got.iter().any(|w| w.contains("cloudfront and group-cicd without staying out of the group's frame")), "{axis:?}: {got:?}");
+        let mut over = p.clone();
+        let vpc = over.layout.rect("vpc");
+        let f = over.layout.frames.iter_mut().find(|f| f.id == "group-cicd").unwrap();
+        (f.rect.x, f.rect.y) = (vpc.x + vpc.w - 10, vpc.y + vpc.h - 10);
+        let got = whats(&super::check::check(&m, &r, &over));
+        assert!(got.iter().any(|w| w.contains("group-cicd without staying out of the VPC's frame")), "{axis:?}: {got:?}");
+    }
+}
+
+// Fails if the layout's check accepts a line between the pipeline and the VPC when the frame does
+// not lie past the VPC across the main axis, or the line crosses another side of the VPC.
+#[test]
+fn the_check_wants_lines_to_the_vpc_to_reach_round_to_the_frame() {
+    let r = Rules::builtin();
+    for axis in [Axis::Down, Axis::Right] {
+        let (m, p) = placed(axis);
+        let vpc = p.layout.rect("vpc");
+        let mut before = p.clone();
+        let f = before.layout.frames.iter_mut().find(|f| f.id == "group-cicd").unwrap();
+        match axis {
+            Axis::Down => f.rect.x = vpc.x + vpc.w - 1,
+            Axis::Right => f.rect.y = vpc.y + vpc.h - 1,
+        }
+        let got = whats(&super::check::check(&m, &r, &before));
+        assert!(got.iter().any(|w| w.contains("edge-codedeploy-to-ecs-1a without running round the VPC to its group")), "{axis:?}: {got:?}");
+        let mut left = p.clone();
+        let c = left.crossings.iter_mut().find(|c| m.edges[c.edge].from == "codedeploy").unwrap();
+        c.through.gate.0 = vpc.x;
+        let got = whats(&super::check::check(&m, &r, &left));
+        assert!(got.iter().any(|w| w.contains("without running round the VPC to its group")), "{axis:?}: {got:?}");
+    }
+}

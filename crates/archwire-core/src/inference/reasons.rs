@@ -72,6 +72,12 @@ pub(super) fn explain(def: &Definition, rules: &Rules, model: &Model, checked: &
             (false, true) => why("subnet", "private-subnet-per-az"),
             (false, false) => {}
         }
+        // A group frame, drawn with the VPC around the group's parts beside it.
+        for g in rules.groups() {
+            if model.nodes.iter().any(|n| n.area == Area::Region && rules.group_of(&n.service).is_some_and(|x| x.key == g.key)) {
+                why(&crate::ids::group_frame_id(&g.key), &g.rule);
+            }
+        }
     }
     for r in &drawn {
         let s = svc(&r.service);

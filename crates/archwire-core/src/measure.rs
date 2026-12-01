@@ -176,7 +176,8 @@ pub(crate) fn wire_label_area(text: &str, p: Pt, above: bool, flip: bool) -> Rec
 
 /// The area a frame's name takes at its top-left corner.
 pub(crate) fn frame_name_area(f: &Frame) -> Rect {
-    let (indent, h) = if f.kind == FrameKind::Az { (AZ_NAME_INDENT, AZ_NAME_H) } else { (FRAME_NAME_INDENT, FRAME_NAME_H) };
+    // A zone's and a group's frames carry no icon before their names.
+    let (indent, h) = if matches!(f.kind, FrameKind::Az | FrameKind::Group) { (AZ_NAME_INDENT, AZ_NAME_H) } else { (FRAME_NAME_INDENT, FRAME_NAME_H) };
     Rect { x: f.rect.x, y: f.rect.y, w: indent + text_width(&f.label), h }
 }
 

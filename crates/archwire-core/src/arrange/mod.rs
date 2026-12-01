@@ -133,11 +133,58 @@ pub fn arrange(model: &Model, rules: &Rules, axis: Axis) -> Result<Placement, Ve
         let needs: Vec<usize> = placed.as_ref().map(|p| p.needs.clone()).unwrap_or_default();
         problems.extend(check::bands_kept(model, &placement, &bands, &reps, &needs));
     }
-    problems.extend(check::check(model, &placement));
+    problems.extend(check::check(model, rules, &placement));
     if !problems.is_empty() {
         return Err(problems);
     }
     Ok(placement)
+}
+
+/// The parts one group frame holds: the group's key, the frame's id and the model nodes in it, in
+/// model order.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct GroupParts {
+    pub key: String,
+    pub frame: String,
+    pub members: Vec<usize>,
+}
+
+/// The group frames of a model, in the order the rules list the groups: drawn only when the
+/// model has a VPC. A frame holds the Region's parts whose service has the group, and the Region
+/// parts that only feed them: a part with no main line coming in, at least one main line going
+/// out, and every line joining a part of the group. Empty without a VPC, where the parts are laid
+/// out as any others.
+pub(crate) fn group_parts(model: &Model, rules: &Rules) -> Vec<GroupParts> {
+    use crate::def::Rel;
+    use crate::model::Area;
+    if !model.nodes.iter().any(|n| matches!(n.area, Area::VpcEdge | Area::Subnet(_))) {
+        return Vec::new();
+    }
+    let index = |id: &str| model.nodes.iter().position(|n| n.id == id);
+    let mut out = Vec::new();
+    for g in rules.groups() {
+        let mut members: Vec<usize> = (0..model.nodes.len())
+            .filter(|&i| model.nodes[i].area == Area::Region && rules.group_of(&model.nodes[i].service).is_some_and(|x| x.key == g.key))
+            .collect();
+        if members.is_empty() {
+            continue;
+        }
+        let feeders: Vec<usize> = (0..model.nodes.len())
+            .filter(|&i| model.nodes[i].area == Area::Region && !members.contains(&i))
+            .filter(|&i| {
+                let id = &model.nodes[i].id;
+                let lines: Vec<&crate::model::Edge> = model.edges.iter().filter(|e| &e.from == id || &e.to == id).collect();
+                let other = |e: &crate::model::Edge| index(if &e.from == id { &e.to } else { &e.from });
+                !lines.iter().any(|e| e.rel == Rel::Main && &e.to == id)
+                    && lines.iter().any(|e| e.rel == Rel::Main && &e.from == id)
+                    && lines.iter().all(|e| other(e).is_some_and(|j| members.contains(&j)))
+            })
+            .collect();
+        members.extend(feeders);
+        members.sort_unstable();
+        out.push(GroupParts { key: g.key.clone(), frame: crate::ids::group_frame_id(&g.key), members });
+    }
+    out
 }
 
 /// The parts among `items` and in their frames, in tree order.

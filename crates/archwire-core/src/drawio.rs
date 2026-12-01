@@ -11,6 +11,8 @@ use crate::rules::{IconKind, Rules};
 const CLOUD_STYLE: &str = "html=1;whiteSpace=wrap;fontSize=12;shape=mxgraph.aws4.group;grIcon=mxgraph.aws4.group_aws_cloud_alt;strokeColor=#000000;fillColor=none;verticalAlign=top;align=left;spacingLeft=30;fontColor=#000000;container=1;collapsible=0;recursiveResize=0";
 const REGION_STYLE: &str = "html=1;whiteSpace=wrap;fontSize=12;shape=mxgraph.aws4.group;grIcon=mxgraph.aws4.group_region;strokeColor=#00A4A6;fillColor=none;verticalAlign=top;align=left;spacingLeft=30;fontColor=#000000;dashed=1;container=1;collapsible=0;recursiveResize=0";
 const VPC_STYLE: &str = "html=1;whiteSpace=wrap;fontSize=12;shape=mxgraph.aws4.group;grIcon=mxgraph.aws4.group_vpc2;strokeColor=#8C4FFF;fillColor=none;verticalAlign=top;align=left;spacingLeft=30;fontColor=#000000;container=1;collapsible=0;recursiveResize=0";
+/// The frame of a group of parts, as AWS draws a generic group: a dashed grey outline and name.
+const GROUP_STYLE: &str = "fillColor=none;strokeColor=#5A6C86;dashed=1;verticalAlign=top;align=left;spacingLeft=10;fontSize=12;fontColor=#5A6C86;whiteSpace=wrap;html=1;container=1;collapsible=0;recursiveResize=0";
 const AZ_STYLE: &str = "fillColor=none;strokeColor=#00A4A6;dashed=1;verticalAlign=top;align=left;spacingLeft=10;fontSize=12;fontColor=#000000;whiteSpace=wrap;html=1;container=1;collapsible=0;recursiveResize=0";
 const PUBLIC_SUBNET_STYLE: &str = "html=1;whiteSpace=wrap;fontSize=12;shape=mxgraph.aws4.group;grIcon=mxgraph.aws4.group_security_group;grStroke=0;strokeColor=#7AA116;fillColor=#F2F6E8;verticalAlign=top;align=left;spacingLeft=30;fontColor=#248814;container=1;collapsible=0;recursiveResize=0";
 const PRIVATE_SUBNET_STYLE: &str = "html=1;whiteSpace=wrap;fontSize=12;shape=mxgraph.aws4.group;grIcon=mxgraph.aws4.group_security_group;grStroke=0;strokeColor=#00A4A6;fillColor=#E6F6F7;verticalAlign=top;align=left;spacingLeft=30;fontColor=#147EBA;container=1;collapsible=0;recursiveResize=0";
@@ -50,6 +52,8 @@ pub fn write(model: &Model, layout: &Layout, wires: &[Wire], diag: &Diagnostics,
             FrameKind::Az => (AZ_STYLE, Some("az")),
             FrameKind::PublicSubnet => (PUBLIC_SUBNET_STYLE, Some("subnet")),
             FrameKind::PrivateSubnet => (PRIVATE_SUBNET_STYLE, Some("subnet")),
+            // A group frame's reasons name the frame itself.
+            FrameKind::Group => (GROUP_STYLE, Some(f.id.as_str())),
         };
         let reasons: Vec<&Derived> = diag.derived.iter().filter(|d| Some(d.target.as_str()) == target).collect();
         // Every frame is something archwire added: a definition names services only.
