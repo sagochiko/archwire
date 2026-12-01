@@ -9,6 +9,8 @@ mod azgrid;
 mod check;
 #[cfg(test)]
 mod generated;
+#[cfg(test)]
+mod groups;
 mod layered;
 mod tree;
 
