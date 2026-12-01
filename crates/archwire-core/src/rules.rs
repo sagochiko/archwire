@@ -970,7 +970,6 @@ mod tests {
         assert_eq!((e[0].code.as_str(), e[0].at.as_deref()), ("SERVICE_UNKNOWN_RULE", Some("cognito")));
     }
 
-    // Breaks when a VPC part without a subnet tier is loaded, or a gateway is made to need one.
     // Fails if a group or a service's group naming something the data does not have, a repeated
     // group, or a group on a service outside the Region, loads.
     #[test]
@@ -997,6 +996,7 @@ mod tests {
         assert!(r.group_of("ecs").is_none());
     }
 
+    // Breaks when a VPC part without a subnet tier is loaded, or a gateway is made to need one.
     #[test]
     fn a_vpc_service_outside_a_gateway_must_name_its_subnet() {
         let [services, rules, labels, links] = builtin_files();
