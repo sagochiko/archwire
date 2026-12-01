@@ -1199,7 +1199,7 @@ mod tests {
     #[test]
     fn pairs_left_out_with_step_functions_and_the_bucket_stop() {
         let r = Rules::builtin();
-        let base = "flows:\n  - user -> cloudfront -> alb -> ecs -> aurora\n  - user -> apigateway(http) -> stepfunctions -> sqs\n  - stepfunctions -> dynamodb\n  - config -> s3\n";
+        let base = "flows:\n  - user -> cloudfront -> alb -> ecs -> aurora\n  - user -> apigateway(http) -> stepfunctions -> sqs\n  - stepfunctions -> dynamodb\n  - config -> sns\n";
         let defs = [
             ("alb -> lambda", "alb", "lambda", Main),
             ("ecs -> alb", "ecs", "alb", Main),
