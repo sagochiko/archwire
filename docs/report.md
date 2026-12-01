@@ -28,7 +28,7 @@ The fields come in this order: `versions`, `derived`, `holes`, `errors`, `warnin
 
 `derived` lists everything archwire added or decided by itself. Each entry has:
 
-- `target`, the part it applies to
+- `target`, the part it applies to, or a frame: `aws-cloud`, `region`, `vpc`, `az`, `subnet`, or `group-cicd` for the frame round a CI/CD pipeline
 - `added`, true when the target is something archwire added, such as a frame, the Internet Gateway or a NAT gateway; false when the reason places a part the definition wrote, such as ECS in a private subnet
 - `kind`, `constraint` or `default`
 - `rule`, the rule id, listed in `rules/aws/rules.toml` (see [Rules](rules.md))

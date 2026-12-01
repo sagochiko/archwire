@@ -74,6 +74,10 @@ The other services can be written in either. In a definition with a VPC, a Lambd
 | `securitylake` | Amazon Security Lake | | in the Region |
 | `sqs` | Amazon SQS | | in the Region |
 | `secretsmanager` | AWS Secrets Manager. Only as the target of `ecs ->`, `ec2 ->` or `lambda ->` | | in the Region |
+| `codepipeline` | AWS CodePipeline | | in the Region; with a VPC, in the CI/CD pipeline frame beside the VPC |
+| `codebuild` | AWS CodeBuild | | in the Region; with a VPC, in the CI/CD pipeline frame beside the VPC |
+| `codedeploy` | AWS CodeDeploy | | in the Region; with a VPC, in the CI/CD pipeline frame beside the VPC |
+| `ecr` | Amazon ECR | | in the Region; with a VPC, in the CI/CD pipeline frame beside the VPC |
 
 The Internet Gateway and the NAT gateways are added by archwire and cannot be written. Writing `nat` is `UNKNOWN_SERVICE`.
 
@@ -240,6 +244,16 @@ The accepted connections are listed pair by pair in `rules/aws/links.toml`, and 
 | `securityhub` | `->` | `securitylake` | Findings |
 | `securitylake` | `->` | `s3` | Data lake |
 | `securitylake` | `->` | `sqs` | New objects |
+| `s3` | `->` | `codepipeline` | Source |
+| `codepipeline` | `->` | `codebuild` | Build |
+| `codebuild` | `->` | `ecr` | Push image |
+| `codepipeline` | `->` | `codedeploy` | Deploy |
+| `codedeploy` | `->` | `ecs` | Deploy |
+| `codedeploy` | `->` | `ec2` | Deploy |
+| `codedeploy` | `->` | `lambda` | Deploy |
+| `codepipeline` | `->` | `ecs` | Deploy |
+| `codepipeline` | `->` | `s3` | Deploy |
+| `ecs` | `->` | `ecr` | Pull image |
 
 A pair means the services, whatever the parts are named: `lambda.resize -> s3.uploads` is the pair `lambda -> s3`.
 
@@ -255,11 +269,13 @@ Events between EventBridge, SNS, SQS, Lambda and S3 are main flows. `eventbridge
 
 `stepfunctions -> lambda`, `stepfunctions -> sns`, `stepfunctions -> sqs`, `stepfunctions -> dynamodb` and `stepfunctions -> ssm` are tasks of a state machine calling those services. `apigateway -> stepfunctions` is an API that starts an execution of the state machine, from an HTTP API or a REST API, so an API can start a workflow without a function in between: `- user -> apigateway(http) -> stepfunctions -> dynamodb`. A state machine is not a starting point; write the API or the EventBridge rule that starts it. A service calling a load balancer (`ecs -> alb`), the users resolving a name in Route 53 (`user -> route53`) and API Gateway sending to ECS (`apigateway -> ecs`) are not accepted.
 
+A CI/CD pipeline is drawn with CodePipeline, CodeBuild, CodeDeploy and ECR. `s3 -> codepipeline` is a bucket used as the pipeline's source action; CodePipeline is a starting point, so a pipeline can be written without its source, as in `- codepipeline -> codebuild -> ecr`. `codepipeline -> codebuild` is CodeBuild as the pipeline's build action, and `codebuild -> ecr` a build that pushes the image it builds to an ECR repository. `codepipeline -> codedeploy` is CodeDeploy as the pipeline's deploy action, and `codedeploy -> ecs`, `codedeploy -> ec2` and `codedeploy -> lambda` the three compute platforms CodeDeploy deploys to. `codepipeline -> ecs` is the pipeline's own Amazon ECS deploy action, and `codepipeline -> s3` its Amazon S3 deploy action. CodePipeline has no deploy action for a function, so `codepipeline -> lambda` stops with `UNSUPPORTED`; write `codepipeline -> codedeploy -> lambda`. The image pull is written in the direction of the traffic, from the service that pulls the image to the repository: `ecs -> ecr`, and the arrow points from ECS to ECR, where AWS diagrams often draw it from ECR to ECS. From a private subnet it leaves a route to choose like the other lines out of the VPC, `route.ecs.ecr` answered `endpoint` or `nat`. `ecr -> ecs`, `codebuild -> ecs` and `lambda -> ecr` stop with `UNSUPPORTED`. How the pipeline is placed is described under [How the parts are laid out with a VPC](#how-the-parts-are-laid-out-with-a-vpc).
+
 `ecs -> secretsmanager`, `ec2 -> secretsmanager` and `lambda -> secretsmanager` are a service, an instance or a function reading a secret, drawn from the part that reads it to Secrets Manager inside the Region frame. From a part in a private subnet, including a function attached to the VPC, the line leaves a route to choose like its other lines out of the VPC, `route.ecs.secretsmanager` answered `endpoint` or `nat`; a function outside the VPC reads it without a route. Secrets Manager is not attached to a part with `--`, because an association line would not show how a private subnet reaches it. The secret Aurora keeps for its master user (`aurora -> secretsmanager`), a rotation function (`secretsmanager -> lambda`) and a KMS key on a secret (`kms -- secretsmanager`) are not drawn.
 
 Besides the list, archwire checks the following, and stops with `UNSUPPORTED` when one does not hold:
 
-- There is at least one main flow (`at` `flows`), and every main flow can be reached along main flows from a starting point (`at` the line that cannot be reached). The starting points are `user` and the services that start a flow by themselves: `guardduty`, `inspector`, `securityhub`, `config`, `cloudtrail`, `eventbridge`, `cloudwatch`, `ec2` and `s3`. EC2 instances start flows of their own, so `- ec2 -> s3` alone is accepted, and a bucket sends its events, so `- s3 -> sqs -> lambda` alone is accepted; ECS, Lambda and the load balancer are not starting points. `sns`, `sqs`, `stepfunctions`, `ssm`, `athena`, `securitylake` and the other services are not starting points: a main flow from one of them is accepted once a main flow from a starting point reaches it, so a definition cannot start with them.
+- There is at least one main flow (`at` `flows`), and every main flow can be reached along main flows from a starting point (`at` the line that cannot be reached). The starting points are `user` and the services that start a flow by themselves: `guardduty`, `inspector`, `securityhub`, `config`, `cloudtrail`, `eventbridge`, `cloudwatch`, `ec2`, `s3` and `codepipeline`. EC2 instances start flows of their own, so `- ec2 -> s3` alone is accepted, and a bucket sends its events, so `- s3 -> sqs -> lambda` alone is accepted; ECS, Lambda and the load balancer are not starting points. `sns`, `sqs`, `stepfunctions`, `ssm`, `athena`, `securitylake` and the other services are not starting points: a main flow from one of them is accepted once a main flow from a starting point reaches it, so a definition cannot start with them.
 - The source of an auxiliary flow and the target of an association are on a main flow reached from a starting point.
 - No main flow comes back to a part it left through a part outside the subnets of the VPC (`at` the line that closes the loop: of the lines in the loop, the one written last). None of the accepted pairs closes a loop that stays inside the subnets.
 - No main flow that leaves the subnets of the VPC comes back into them (`at` the line from a part outside the subnets to a part in them, when that outside part is reached along main flows from a part in the subnets). So `- user -> cloudfront -> alb -> ecs -> aurora` with `- ecs -> sqs -> lambda -> aurora` stops at the second line with `got` `sqs -> lambda`, while `- ecs -> sqs -> lambda.worker` with a function outside the VPC, and `- eventbridge -> sqs -> lambda -> aurora` and `- eventbridge -> lambda -> aurora`, which only come in, are drawn.
@@ -280,17 +296,17 @@ For example, each of these stops with `UNSUPPORTED`:
 | `- user -> cloudfront -> alb -> ecs` and `- cloudfront -> cloudwatch` | `flows[1]` | ``"`cloudfront -> cloudwatch` is not a supported connection"`` |
 | `- user -> cloudfront -> alb -> ecs` and `- alb -- acm` | `flows[1]` | ``"`alb -- acm` is not a supported connection"`` |
 | `- user -> cloudfront -> alb -> ecs` and `- route53 -- alb` | `flows[1]` | ``"`route53 -- alb` is not a supported connection"`` |
-| `- stepfunctions -> sns` alone | `flows[0]` | ``"`stepfunctions -> sns` is not reached by main flows (->) from `cloudtrail`, `cloudwatch`, `config`, `ec2`, `eventbridge`, `guardduty`, `inspector`, `s3`, `securityhub`, `user`"`` |
-| `- lambda -> dynamodb` alone | `flows[0]` | ``"`lambda -> dynamodb` is not reached by main flows (->) from `cloudtrail`, `cloudwatch`, `config`, `ec2`, `eventbridge`, `guardduty`, `inspector`, `s3`, `securityhub`, `user`"`` |
-| `- user -> alb -> ecs` and `- aurora -> s3` | `flows[1]` | ``"`aurora -> s3` is not reached by main flows (->) from `cloudtrail`, `cloudwatch`, `config`, `ec2`, `eventbridge`, `guardduty`, `inspector`, `s3`, `securityhub`, `user`"`` |
-| `- user -> cloudfront -> s3` and `- cognito -- apigateway` | `flows[1]` | ``"`cognito -- apigateway` needs `apigateway` on a main flow (->) from `cloudtrail`, `cloudwatch`, `config`, `ec2`, `eventbridge`, `guardduty`, `inspector`, `s3`, `securityhub`, `user`"`` |
+| `- stepfunctions -> sns` alone | `flows[0]` | ``"`stepfunctions -> sns` is not reached by main flows (->) from `cloudtrail`, `cloudwatch`, `codepipeline`, `config`, `ec2`, `eventbridge`, `guardduty`, `inspector`, `s3`, `securityhub`, `user`"`` |
+| `- lambda -> dynamodb` alone | `flows[0]` | ``"`lambda -> dynamodb` is not reached by main flows (->) from `cloudtrail`, `cloudwatch`, `codepipeline`, `config`, `ec2`, `eventbridge`, `guardduty`, `inspector`, `s3`, `securityhub`, `user`"`` |
+| `- user -> alb -> ecs` and `- aurora -> s3` | `flows[1]` | ``"`aurora -> s3` is not reached by main flows (->) from `cloudtrail`, `cloudwatch`, `codepipeline`, `config`, `ec2`, `eventbridge`, `guardduty`, `inspector`, `s3`, `securityhub`, `user`"`` |
+| `- user -> cloudfront -> s3` and `- cognito -- apigateway` | `flows[1]` | ``"`cognito -- apigateway` needs `apigateway` on a main flow (->) from `cloudtrail`, `cloudwatch`, `codepipeline`, `config`, `ec2`, `eventbridge`, `guardduty`, `inspector`, `s3`, `securityhub`, `user`"`` |
 | `- user -> apigateway(http) -> lambda -> sqs` and `- sqs -> lambda` | `flows[1]` | ``"`sqs -> lambda` closes a loop of main flows (->) through `lambda`, `sqs`; this version does not draw main flows that come back to a part"`` |
 | `- user -> cloudfront -> alb -> ecs -> aurora` and `- ecs -> s3 -> lambda -> aurora` | `flows[1]` | ``"`s3 -> lambda` brings a main flow (->) that left the subnets of the VPC at `ecs` back into them; this version does not draw main flows that leave the subnets and come back"`` |
 | `- user -> apigateway(http) -> lambda -> internet` | `flows[0]` | ``"`lambda -> internet` needs `lambda` in a VPC; connect it to a part in a private subnet"`` |
 
 `alb -- waf` stops the same way as `alb -- acm`: write the attached part first. So do `user -> aurora`, `alb -> s3`, `user ~> alb`, `internet -> alb`, `ecs -> user` and `waf -> alb` in a definition with a VPC. The auxiliary flows `cloudfront ~> s3` and `cloudfront ~> cloudwatch` are accepted in every definition, and so is `- user -> alb` alone.
 
-A main flow from a part in a private subnet to a part in the Region outside the VPC leaves a hole for its route, see [choose](#choose). With the list above that is `ecs` to `s3`, `dynamodb`, `cloudwatch`, `sqs` or `sns`, `ec2` to `s3`, `dynamodb`, `cloudwatch`, `ssm`, `sqs` or `sns`, `aurora` to `s3`, and a function attached to the VPC to `s3`, `dynamodb`, `sqs`, `sns` or `eventbridge`. A queue that invokes a function attached to the VPC, `sqs -> lambda`, leaves no hole: the Lambda service reads the queue and passes the messages to the function. A table's stream, `dynamodb -> lambda`, leaves none either.
+A main flow from a part in a private subnet to a part in the Region outside the VPC leaves a hole for its route, see [choose](#choose). With the list above that is `ecs` to `s3`, `dynamodb`, `cloudwatch`, `sqs`, `sns`, `secretsmanager` or `ecr`, `ec2` to `s3`, `dynamodb`, `cloudwatch`, `ssm`, `sqs`, `sns` or `secretsmanager`, `aurora` to `s3`, and a function attached to the VPC to `s3`, `dynamodb`, `sqs`, `sns`, `eventbridge` or `secretsmanager`. A queue that invokes a function attached to the VPC, `sqs -> lambda`, leaves no hole: the Lambda service reads the queue and passes the messages to the function. A table's stream, `dynamodb -> lambda`, leaves none either.
 
 ## Definitions with a VPC
 
@@ -357,6 +373,21 @@ flows:
 
 A line's label says which zones it stands for. With two zones, archwire draws the lines between parts in different zones. With three zones it draws no line between copies of two different services in different zones: the line inside the target's zone stands for the lines from every zone into the same part, and a note in the report says so. The replication line from Aurora's writer to each reader, and the one from the RDS primary to its standby, still cross zones. A label ends with "(all AZs)" when the sender has a copy in every zone, and names the zones otherwise. For example, with `azs: 3` and `readers: 1`, Aurora has a copy in two zones only, and `aurora ~> cloudwatch` is labelled "Logs and metrics (from 1a, 1c)". No accepted pair sends from Aurora to a part with a copy in every zone, so every target with a copy in each zone has a sender in its own zone.
 
+The parts of a CI/CD pipeline, CodePipeline, CodeBuild, CodeDeploy and ECR, are drawn together in a frame named CI/CD pipeline inside the Region frame, and so is a bucket that only feeds them: one with no main flow coming into it that sends at least one main flow, every line of which joins a part of the pipeline, such as `s3.source` in `- s3.source -> codepipeline`. A bucket the pipeline deploys to, or one that CloudFront also reads, stays outside the frame. A main flow between a part in the frame and a part outside it, such as a deploy line, the image pull or a deploy to a bucket, does not decide where either part goes, so the pipeline is laid out on its own, as if it started in the VPC's rank: it stands to the right of the VPC in a top-to-bottom diagram and below it in a left-to-right one, past the parts that stand right of the VPC, and the VPC stays where it would be without the pipeline. Its parts come after every other part of their rank. The lines from the pipeline into the private subnets, such as `codedeploy -> ecs`, come in through the right side of the VPC, as the lines out of the VPC to Regional parts leave it, so they do not run round the VPC's far side. The frame keeps 20 pixels round its parts and their names and its name above them, with the same room left and right of them; in a top-to-bottom diagram that room also holds the labels beside the lines between them. The frame gets the reason `cicd-parts-in-one-frame`, a default, see [docs/rules.md](rules.md). A diagram without a VPC draws no such frame: the pipeline's parts are laid out like any other Regional parts. This definition and its expected output are the acceptance case `tests/cases/web-cicd-ja`:
+
+<!-- archwire-test: compile exit=0 case=web-cicd-ja -->
+```yaml
+flows:
+  - user -> cloudfront -> alb -> ecs(fargate) -> aurora
+  - codepipeline -> codebuild -> ecr
+  - codepipeline -> ecs
+  - ecs -> ecr
+set:
+  lang: ja
+choose:
+  route.ecs.ecr: nat
+```
+
 Some diagrams are correct but harder to read than they could be, and many services behind one load balancer crowd its lines. Both are described, with the counts measured, in [Limits](limits.md).
 
 ## Definitions without a VPC
@@ -383,7 +414,7 @@ When no part belongs to a Region, as in `- user -> cloudfront` with `- waf -- cl
 
 A diagram without a VPC gets these reasons: the AWS Cloud frame, the Region frame and the Region chosen when `set.region` is left out, and the place of each part the definition wrote (global services outside the Region frame, Regional services inside it, Cognito inside it because a user pool is created in one Region, and Certificate Manager outside it because a certificate used with CloudFront is in us-east-1). With `apigateway(http)` or `apigateway(rest)` and a `cognito -- apigateway` line, the API Gateway also gets the reason why the association is drawn as that authorizer.
 
-If archwire cannot lay out a definition, with or without a VPC, without parts or names overlapping or leaving their frame, without a part outside the VPC coming into the VPC's frame, or without a spot of its own for each line on a side of a part, it writes no diagram and reports `LAYOUT_FAILED`.
+If archwire cannot lay out a definition, with or without a VPC, without parts or names overlapping or leaving their frame, without a part outside the VPC coming into the VPC's frame, without a part outside a CI/CD pipeline frame coming into that frame, or without a spot of its own for each line on a side of a part, it writes no diagram and reports `LAYOUT_FAILED`.
 
 ## The kind of API Gateway
 
@@ -624,7 +655,7 @@ flows:
 {
   "versions": {
     "archwire": "0.1.1",
-    "rules": "2026.12.01"
+    "rules": "2026.12.02"
   },
   "derived": [],
   "holes": [],
@@ -642,10 +673,14 @@ flows:
         "cloudfront",
         "cloudtrail",
         "cloudwatch",
+        "codebuild",
+        "codedeploy",
+        "codepipeline",
         "cognito",
         "config",
         "dynamodb",
         "ec2",
+        "ecr",
         "ecs",
         "eventbridge",
         "glue",

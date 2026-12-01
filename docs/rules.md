@@ -18,6 +18,18 @@ These fields decide more of what happens to a part:
 | `place_rule` | the rule, or the list of rules, that explains where the part is drawn, instead of the rules its `scope` and `place` give | `cognito` uses `cognito-user-pool-in-one-region`, `ec2` uses `instances-in-private`, `rds` uses `db-instance-in-private`, `multi-az-db-instance-by-default` and `multi-az-standby-serves-no-reads` |
 | `vpc_reasons` | for a VPC service, the rules that give the VPC (`vpc`), its zones (`az`) and their default number (`default_azs`) their reasons, taken from the first part in the definition that has them. `az` may be empty | `alb`, `ec2`, `aurora` and `rds` |
 | `nat_rule` | the rule a part gets when its traffic leaves the VPC through a NAT gateway | `lambda` uses `attached-function-internet-through-nat` |
+| `group` | the group whose frame holds the part in a diagram with a VPC, a key of a `[[group]]` entry. Only a `regional` service may have it | `codepipeline`, `codebuild`, `codedeploy` and `ecr` use `cicd` |
+
+The same file lists the groups as `[[group]]` entries. Each has a `key`, the `label` of its frame's name (a key in `labels.toml`) and the `rule` that gives the frame its reason. Today there is one, `cicd`, whose frame is named CI/CD pipeline and whose reason is `cicd-parts-in-one-frame`:
+
+```toml
+[[group]]
+key = "cicd"
+label = "group_cicd"
+rule = "cicd-parts-in-one-frame"
+```
+
+In a diagram with a VPC, the parts of the services of a group, and a Regional part that only feeds them (no main flow comes into it, it sends at least one, and every line of it joins a part of the group), are drawn in one frame inside the Region frame, beside the VPC. The frame is drawn by archwire, so it is marked `added="1"` and carries its reason, with the frame's id (`group-cicd`) as its target in the report. A main flow between a part in the frame and a part outside it does not decide where the parts go. Without a VPC no frame is drawn, and the parts are laid out like any others. See [How the parts are laid out with a VPC](definition.md#how-the-parts-are-laid-out-with-a-vpc).
 
 ## rules.toml and labels.toml
 
@@ -95,7 +107,7 @@ A constraint states something AWS requires or does, and it must have a `source`,
 | `db-subnet-group-two-azs` | a DB subnet group must have at least one subnet in at least two Availability Zones in the Region; archwire draws at least two |
 | `multi-az-standby-serves-no-reads` | in a Multi-AZ DB instance deployment, Amazon RDS maintains a synchronous standby replica in a different Availability Zone, and the standby can't serve read traffic; archwire joins the lines of other parts to the primary only and draws the synchronous replication from the primary to the standby |
 
-A default is archwire's own choice for something the definition did not say. It is not an AWS requirement, and the report marks it `default` so nobody mistakes it for one. A source is optional. The twenty-two defaults today are `resources-inside-aws-cloud-frame`, `resources-inside-region-frame`, `global-service-outside-region`, `regional-service-outside-vpc`, `nat-device-is-nat-gateway`, `nat-per-az`, `default-two-azs`, `default-two-azs-for-database`, `default-two-azs-for-instances`, `public-and-private-subnet-per-az`, `public-subnet-per-az`, `private-subnet-per-az`, `compute-in-private`, `instances-in-private`, `database-in-private`, `aurora-writer-reader`, `db-instance-in-private`, `multi-az-db-instance-by-default`, `default-region`, `rest-api-cognito-authorizer`, `http-api-jwt-authorizer` and `attached-function-per-az`.
+A default is archwire's own choice for something the definition did not say. It is not an AWS requirement, and the report marks it `default` so nobody mistakes it for one. A source is optional. The twenty-three defaults today are `resources-inside-aws-cloud-frame`, `resources-inside-region-frame`, `global-service-outside-region`, `regional-service-outside-vpc`, `nat-device-is-nat-gateway`, `nat-per-az`, `default-two-azs`, `default-two-azs-for-database`, `default-two-azs-for-instances`, `public-and-private-subnet-per-az`, `public-subnet-per-az`, `private-subnet-per-az`, `compute-in-private`, `instances-in-private`, `database-in-private`, `aurora-writer-reader`, `db-instance-in-private`, `multi-az-db-instance-by-default`, `default-region`, `rest-api-cognito-authorizer`, `http-api-jwt-authorizer`, `attached-function-per-az` and `cicd-parts-in-one-frame`.
 
 Six defaults cite an AWS page for the facts they rest on. `global-service-outside-region` cites the page where AWS lists CloudFront, Route 53 and AWS WAF for CloudFront among the global services, whose resources are not Region-specific; drawing global services outside the Region frame is archwire's choice, so the rule is a default. `nat-device-is-nat-gateway` cites the page where AWS offers a managed NAT device, the NAT gateway, notes that you can build your own on EC2, a NAT instance, and recommends NAT gateways; drawing a NAT gateway is archwire's choice. `nat-per-az` cites an AWS page for its reasoning. It is still a default, because a single NAT gateway is also valid and `set.nat: single` asks for it. The two authorizer rules cite AWS pages for the facts they state (a REST API uses a Cognito user pool through a `COGNITO_USER_POOLS` authorizer; the JWT authorizer type is supported only for HTTP APIs), and are defaults because drawing `cognito -- apigateway` as that authorizer is archwire's choice. `attached-function-per-az` cites the page that says a function attached to a VPC uses network interfaces Lambda creates for the chosen subnets; drawing the function once in each zone is archwire's choice.
 
@@ -117,6 +129,11 @@ The rules are checked when archwire starts. The built-in rules are valid, so a u
 | `SERVICE_SUBNET_OUTSIDE_VPC` | a service outside the VPC has `subnet` |
 | `SERVICE_VPC_REASONS_OUTSIDE_VPC` | a service outside the VPC has `vpc_reasons` |
 | `SERVICE_DUPLICATE_ROLE` | two services have the same `derived_role` |
+| `SERVICE_UNKNOWN_GROUP` | a service's `group` is not the `key` of a `[[group]]` entry |
+| `SERVICE_GROUP_OUTSIDE_REGION` | a service that is not `regional` has `group` |
+| `GROUP_DUPLICATE` | two `[[group]]` entries have the same `key` |
+| `GROUP_UNKNOWN_LABEL` | a group's `label` is not in `labels.toml` |
+| `GROUP_UNKNOWN_RULE` | a group's `rule` is not in `rules.toml` |
 | `LINK_UNKNOWN_SERVICE` | a link's `from` or `to` is not a service in `services.toml` |
 | `LINK_BAD_REL` | a link's `rel` is not `main`, `aux` or `assoc` |
 | `LINK_UNKNOWN_LABEL` | the `label` of a link, of one of its `to_kind` or `to_role` entries, or of a `[[derived_link]]`, is not in `labels.toml` |
@@ -137,7 +154,7 @@ A few mistakes are found later, by `compile`, and reported as an error with exit
 
 ## Adding or changing a rule
 
-A rule in `rules.toml` is the text and the source. Where it applies, and which part it is recorded against, is decided by the data or by the code. Most rules are named in the data, which the loader checks: a link's `to_kind` `rule`, `max_rule`, `from_rule`, `from_subnet_rule` and `from_copies_rule`, and a service's `place_rule`, `nat_rule` and `vpc_reasons`. The others, such as the frame rules, the rules a service's `scope` gives, the subnet rules and the gateway rules, are named in `crates/archwire-core/src/inference/`, whose list `RULES` in `mod.rs` holds every rule the code names; a definition stops with `RULE_MISSING` if one of them is not in `rules.toml`. So a new rule needs both: an entry in `rules.toml`, and the code or the data that adds it to the report.
+A rule in `rules.toml` is the text and the source. Where it applies, and which part it is recorded against, is decided by the data or by the code. Most rules are named in the data, which the loader checks: a link's `to_kind` `rule`, `max_rule`, `from_rule`, `from_subnet_rule` and `from_copies_rule`, a service's `place_rule`, `nat_rule` and `vpc_reasons`, and a group's `rule`. The others, such as the frame rules, the rules a service's `scope` gives, the subnet rules and the gateway rules, are named in `crates/archwire-core/src/inference/`, whose list `RULES` in `mod.rs` holds every rule the code names; a definition stops with `RULE_MISSING` if one of them is not in `rules.toml`. So a new rule needs both: an entry in `rules.toml`, and the code or the data that adds it to the report.
 
 Then check that nothing else moved.
 

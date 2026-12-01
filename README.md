@@ -117,6 +117,7 @@ The skill tells the agent to read `archwire list` before writing, to ask you whe
 - Route 53 attached to a CloudFront distribution, drawn as an association because DNS only answers the name and the users' traffic does not pass through it
 - Events between EventBridge, SNS, SQS, Lambda and S3, such as a queue between two functions, a topic fanned out to queues, event notifications from a bucket, events a bucket sends to EventBridge, flows that start at a bucket without users, the stream of a DynamoDB table, or events a function sends to an event bus
 - EC2 instances in private subnets that start flows of their own
+- A CI/CD pipeline with CodePipeline, CodeBuild, CodeDeploy and ECR, from an S3 source bucket to ECS, EC2 or a Lambda function, drawn in a frame of its own beside the VPC. CodeCommit, sources outside AWS such as GitHub, the switch between target groups in a blue/green deployment, CodeBuild in a VPC, a function pulling its image from ECR and the pipeline's artifact bucket are not drawn
 
 A diagram has at most one VPC. The Region is `ap-northeast-1`, the only one in this version. Labels are in English, or in Japanese with `lang: ja` under `set`. Diagrams run from top to bottom, or from left to right with `direction: right`. Every service and setting is listed in [Writing a definition](https://github.com/sagochiko/archwire/blob/main/docs/definition.md#services).
 

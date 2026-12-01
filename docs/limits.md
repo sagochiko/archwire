@@ -1,6 +1,6 @@
 # Limits
 
-This page is for archwire 0.1.1 with rules data 2026.12.01. The counts below were measured on that version by compiling each definition and counting the notes that name a line (see [Notes](report.md#notes)). Notes that explain the drawing, such as the one on auxiliary flows or on three zones, may be there at any count and are not counted.
+This page is for archwire 0.1.1 with rules data 2026.12.02. The counts below were measured on that version by compiling each definition and counting the notes that name a line (see [Notes](report.md#notes)). Notes that explain the drawing, such as the one on auxiliary flows or on three zones, may be there at any count and are not counted.
 
 A note naming a line means the diagram is still written, but that line could not avoid every icon, label and other line; look at it in the diagram. `LAYOUT_FAILED` means no diagram is written. Writing fewer parts avoids both. They are limits of this layout, not of AWS.
 
@@ -35,6 +35,34 @@ With two zones in a top-to-bottom diagram, the row of load balancers and the Int
 
 In a VPC without private subnets, a line from a load balancer to a part outside the VPC, such as `alb.a ~> cloudwatch` with `alb.b` to its right, leaves from the right side of the load balancer and crosses the load balancer to its right, and a note names the line. The dashed line of a certificate or web ACL attached to that load balancer does the same ([issue #14](https://github.com/sagochiko/archwire/issues/14)).
 
+## A CI/CD pipeline beside the VPC
+
+The pipeline was measured on 796 definitions: a Web architecture with ECS, with EC2 and RDS, with two load balancers, or beside an API whose function is outside the VPC, and a function attached to the VPC behind API Gateway; a pipeline that deploys with CodePipeline itself or through CodeDeploy, with or without a source bucket; nothing more, or a line from the target to S3, CloudWatch, Secrets Manager or SQS; two and three zones, both directions, and the routes answered `nat` and `endpoint`. None stopped. 19 were drawn with notes naming a line, and the same definitions without the pipeline had none:
+
+- Two load balancers, each with ECS behind it and the pipeline deploying to both, from left to right with a line from one service to CloudWatch, or from top to bottom with two zones and a line from one service to Secrets Manager, such as:
+
+<!-- archwire-test: compile exit=0 -->
+```yaml
+flows:
+  - user -> alb.a -> ecs.a -> aurora
+  - user -> alb.b -> ecs.b
+  - codepipeline -> codebuild -> ecr
+  - codepipeline -> ecs.a
+  - ecs.a -> ecr
+  - codepipeline -> ecs.b
+  - ecs.b -> ecr
+  - ecs.a ~> cloudwatch
+set:
+  direction: right
+choose:
+  route.[ecs.a].ecr: nat
+  route.[ecs.b].ecr: nat
+```
+
+- From left to right with two zones in Japanese, a source bucket, CodeDeploy deploying to ECS and the image pulled through a VPC endpoint: the line from ECS to the Aurora reader and the image pull are named. The same definition in English is drawn without such notes; it is the acceptance case `tests/cases/web-codedeploy-en-right`.
+
+The lines from the pipeline into the VPC go one to each copy of the part they deploy to, so a VPC with a pipeline can be a band of tracks taller than the same VPC without it, and its top-left corner stays where it was.
+
 ## Diagrams that are harder to read than they could be
 
 Each of these diagrams is correct.
@@ -62,5 +90,6 @@ A connection or shape not listed in [Which connections are accepted](definition.
 - A main flow back to a part it left through a part outside the subnets of the VPC, such as `lambda.a -> sqs -> lambda.a`, stops with `UNSUPPORTED`.
 - A main flow that leaves the subnets of the VPC and comes back into them, such as `ecs -> s3 -> lambda` with the function reaching Aurora, stops with `UNSUPPORTED`. Leaving the subnets without coming back, or coming into them from outside, is drawn.
 - The settings of Security Lake's subscribers are not drawn; a function that reads the queue Security Lake notifies through can be drawn after it, as `securitylake -> sqs -> lambda`. Lake Formation, rollup Regions, Glue crawlers or jobs, and AI services are not drawn.
+- A CI/CD pipeline is drawn with CodePipeline, CodeBuild, CodeDeploy and ECR, and its source is an S3 bucket (`s3 -> codepipeline`) or not drawn. CodeCommit and sources outside AWS, such as GitHub, Bitbucket or GitLab, are not drawn. A blue/green deployment to ECS through CodeDeploy is one line, `codedeploy -> ecs`: the switch between the load balancer's target groups is not drawn. CodeBuild is drawn outside the VPC, and CodeBuild attached to a VPC is not drawn. A function pulling its container image from ECR (`lambda -> ecr`) stops with `UNSUPPORTED`, and the pipeline's artifact bucket is not drawn. CodePipeline does not deploy to a function directly: `codepipeline -> lambda` stops, and `codepipeline -> codedeploy -> lambda` is drawn.
 - More than one VPC, Transit Gateway, on-premises networks, several accounts and other clouds are not drawn.
 - archwire does not simulate failures, show migration stages, compare a diagram with Terraform, or read a `.drawio` file back into a definition.
