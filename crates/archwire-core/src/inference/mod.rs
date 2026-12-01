@@ -590,7 +590,7 @@ mod tests {
         assert!(m.is_none());
         assert_eq!(d.errors.len(), 1, "{:?}", d.errors);
         assert_eq!(first(&d), ("UNSUPPORTED", Some("flows[1]"), Some("waf -- cloudfront")));
-        assert_eq!(d.errors[0].message, "`waf -- cloudfront` needs `cloudfront` on a main flow (->) from `cloudtrail`, `cloudwatch`, `config`, `ec2`, `eventbridge`, `guardduty`, `inspector`, `securityhub`, `user`");
+        assert_eq!(d.errors[0].message, "`waf -- cloudfront` needs `cloudfront` on a main flow (->) from `cloudtrail`, `cloudwatch`, `config`, `ec2`, `eventbridge`, `guardduty`, `inspector`, `s3`, `securityhub`, `user`");
     }
 
     #[test]
@@ -630,7 +630,7 @@ mod tests {
         assert!(m.is_none());
         assert_eq!(d.errors.len(), 1, "{:?}", d.errors);
         assert_eq!(first(&d), ("UNSUPPORTED", Some("flows[1]"), Some("cloudfront ~> cloudwatch")));
-        assert_eq!(d.errors[0].message, "`cloudfront ~> cloudwatch` needs `cloudfront` on a main flow (->) from `cloudtrail`, `cloudwatch`, `config`, `ec2`, `eventbridge`, `guardduty`, `inspector`, `securityhub`, `user`");
+        assert_eq!(d.errors[0].message, "`cloudfront ~> cloudwatch` needs `cloudfront` on a main flow (->) from `cloudtrail`, `cloudwatch`, `config`, `ec2`, `eventbridge`, `guardduty`, `inspector`, `s3`, `securityhub`, `user`");
         let (m, d) = run("flows:\n  - user -> cloudfront -> s3\n  - cloudfront ~> cloudwatch\n");
         assert!(d.errors.is_empty(), "{:?}", d.errors);
         assert!(m.is_some());
@@ -672,7 +672,7 @@ mod tests {
         assert_eq!(first(&d), ("UNSUPPORTED", Some("flows[0]"), Some("stepfunctions -> sns")));
         assert_eq!(
             d.errors[0].message,
-            "`stepfunctions -> sns` is not reached by main flows (->) from `cloudtrail`, `cloudwatch`, `config`, `ec2`, `eventbridge`, `guardduty`, `inspector`, `securityhub`, `user`"
+            "`stepfunctions -> sns` is not reached by main flows (->) from `cloudtrail`, `cloudwatch`, `config`, `ec2`, `eventbridge`, `guardduty`, `inspector`, `s3`, `securityhub`, `user`"
         );
         let (m, d) = run("flows:\n  - lambda -> dynamodb\n");
         assert!(m.is_none());
@@ -1097,7 +1097,7 @@ mod tests {
             ("sqs -> sns", "sqs", "sns", Main),
             ("sqs -> s3", "sqs", "s3", Main),
             ("sns -> s3", "sns", "s3", Main),
-            ("s3 -> eventbridge", "s3", "eventbridge", Main),
+            ("s3 -> stepfunctions", "s3", "stepfunctions", Main),
             ("sns -> eventbridge", "sns", "eventbridge", Main),
             ("sqs -> sqs.next", "sqs", "sqs", Main),
             ("sqs ~> lambda", "sqs", "lambda", Aux),
@@ -1111,6 +1111,121 @@ mod tests {
             assert_eq!(first(&d), ("UNSUPPORTED", Some("flows[4]"), Some(line)), "{src}: {:?}", d.errors);
             assert_eq!(d.errors[0].message, format!("`{line}` is not a supported connection"), "{src}");
         }
+    }
+
+    // Fails if one of the pairs with Step Functions, the bucket that sends events to EventBridge, or
+    // the configuration history AWS Config delivers to S3 stops, gets another label, or is drawn
+    // without its label or with a note naming a line, in English or Japanese, in either direction.
+    // API Gateway starts an execution whether it is an HTTP API or a REST API.
+    #[test]
+    fn step_functions_bucket_events_and_config_delivery_are_accepted_with_their_labels() {
+        let r = Rules::builtin();
+        let pairs = [
+            ("stepfunctions", "dynamodb", "read_write", "flows:\n  - eventbridge -> stepfunctions -> dynamodb\n"),
+            ("stepfunctions", "sqs", "send_messages", "flows:\n  - eventbridge -> stepfunctions -> sqs -> lambda\n"),
+            ("apigateway", "stepfunctions", "start_execution", "flows:\n  - user -> apigateway(http) -> stepfunctions -> dynamodb\n"),
+            ("apigateway", "stepfunctions", "start_execution", "flows:\n  - user -> apigateway(rest) -> stepfunctions -> lambda\n  - stepfunctions -> sqs\n"),
+            ("s3", "eventbridge", "events", "flows:\n  - user -> s3 -> eventbridge -> stepfunctions -> dynamodb\n"),
+            ("config", "s3", "configuration_history", "flows:\n  - config -> s3\n  - config -> sns\n"),
+        ];
+        for (from, to, key, flows) in pairs {
+            assert_eq!(r.link(from, to, Rel::Main).map(|l| l.label.as_str()), Some(key), "{from} -> {to}");
+            let (m, d) = run(flows);
+            assert!(d.errors.is_empty(), "{flows}: {:?}", d.errors);
+            assert!(d.holes.is_empty(), "{flows}: {:?}", hole_ids(&d));
+            let m = m.unwrap_or_else(|| panic!("{flows}: no model"));
+            let e = m.edges.iter().find(|e| e.from == from && e.to == to).unwrap_or_else(|| panic!("{flows}: no edge {from} -> {to}"));
+            assert_eq!((e.rel, e.label.as_str()), (Rel::Main, key), "{flows}");
+            for (lang, code) in [(Lang::En, "en"), (Lang::Ja, "ja")] {
+                let text = r.text(key, lang);
+                for direction in ["down", "right"] {
+                    let out = crate::compile(&format!("{flows}set:\n  lang: {code}\n  direction: {direction}\n"));
+                    assert_eq!(out.diagnostics.exit_code(), 0, "{flows} {code} {direction}: {:?}", out.diagnostics.errors);
+                    assert!(out.diagnostics.notes.iter().all(|n| !n.contains("edge-")), "{flows} {code} {direction}: {:?}", out.diagnostics.notes);
+                    let drawio = out.drawio.unwrap_or_else(|| panic!("{flows} {code}: no diagram"));
+                    assert!(drawio.contains(&format!("value=\"{text}\"")), "{flows} {code}: no label {text}");
+                }
+            }
+        }
+        // A function on Aurora reached through a state machine is drawn in the VPC without a route to choose.
+        let (m, d) = passes("flows:\n  - user -> apigateway(http) -> stepfunctions -> lambda -> aurora\n  - stepfunctions -> sqs\n");
+        assert_eq!(spot(&m, "lambda-1a"), (PRIVATE, Some(0), None));
+        assert!(d.holes.is_empty(), "{:?}", hole_ids(&d));
+        let texts = |key: &str| (r.text(key, Lang::En), r.text(key, Lang::Ja));
+        assert_eq!(texts("start_execution"), ("Start execution".to_string(), "実行の開始".to_string()));
+        assert_eq!(texts("configuration_history"), ("Configuration history".to_string(), "設定の履歴".to_string()));
+    }
+
+    // Fails if a bucket cannot start a flow without users, or if being a starting point lets
+    // through what the other checks stop: a loop back to the bucket, a function outside the VPC
+    // going to the internet, a key on a bucket that is on no main flow.
+    #[test]
+    fn a_bucket_starts_a_flow_without_users() {
+        for src in [
+            "flows:\n  - s3 -> lambda -> dynamodb\n",
+            "flows:\n  - s3 -> sqs -> lambda\n",
+            "flows:\n  - s3 -> sns -> lambda\n",
+            "flows:\n  - s3 -> eventbridge -> lambda\n",
+            "flows:\n  - s3.uploads -> lambda -> s3.thumbnails\n  - kms -- s3.uploads\n",
+            "flows:\n  - user -> cloudfront -> alb -> ecs -> aurora\n  - s3 -> sqs -> lambda -> aurora\n",
+        ] {
+            let (m, d) = passes(src);
+            assert!(d.holes.is_empty(), "{src}: {:?}", hole_ids(&d));
+            assert_eq!(d.exit_code(), 0, "{src}");
+            assert_eq!(m.nodes.iter().any(|n| n.id == "user"), src.contains("user"), "{src}: {:?}", node_ids(&m));
+            for direction in ["down", "right"] {
+                let out = crate::compile(&format!("{src}set:\n  direction: {direction}\n"));
+                assert_eq!(out.diagnostics.exit_code(), 0, "{src} {direction}: {:?}", out.diagnostics.errors);
+                assert!(out.diagnostics.notes.iter().all(|n| !n.contains("edge-")), "{src} {direction}: {:?}", out.diagnostics.notes);
+            }
+        }
+        for (src, got, part) in [
+            ("flows:\n  - s3 -> lambda -> s3\n", "lambda -> s3", "closes a loop of main flows"),
+            ("flows:\n  - s3 -> sqs -> lambda -> s3\n", "lambda -> s3", "closes a loop of main flows"),
+            ("flows:\n  - s3 -> lambda -> internet\n", "lambda -> internet", "needs `lambda` in a VPC"),
+            ("flows:\n  - s3.a -> lambda\n  - kms -- s3.b\n", "kms -- s3.b", "needs `s3.b` on a main flow"),
+        ] {
+            let (m, d) = run(src);
+            assert!(m.is_none(), "{src}");
+            assert_eq!((d.errors[0].code.as_str(), d.errors[0].got.as_deref()), ("UNSUPPORTED", Some(got)), "{src}: {:?}", d.errors);
+            assert!(d.errors[0].message.contains(part), "{src}: {}", d.errors[0].message);
+        }
+    }
+
+    // Fails if a pair left out on purpose is accepted: a function behind the load balancer, ECS
+    // calling the load balancer, the users resolving names in Route 53, API Gateway to ECS, the
+    // reverse of a new pair, or Config delivering to S3 on an auxiliary flow. The list of
+    // connections is asked directly as well. The load balancer does not start a flow.
+    #[test]
+    fn pairs_left_out_with_step_functions_and_the_bucket_stop() {
+        let r = Rules::builtin();
+        let base = "flows:\n  - user -> cloudfront -> alb -> ecs -> aurora\n  - user -> apigateway(http) -> stepfunctions -> sqs\n  - stepfunctions -> dynamodb\n  - config -> s3\n";
+        let defs = [
+            ("alb -> lambda", "alb", "lambda", Main),
+            ("ecs -> alb", "ecs", "alb", Main),
+            ("user -> route53", "user", "route53", Main),
+            ("apigateway -> ecs", "apigateway", "ecs", Main),
+            ("stepfunctions -> apigateway", "stepfunctions", "apigateway", Main),
+            ("sqs -> stepfunctions", "sqs", "stepfunctions", Main),
+            ("dynamodb -> stepfunctions", "dynamodb", "stepfunctions", Main),
+            ("eventbridge -> s3", "eventbridge", "s3", Main),
+            ("s3 -> config", "s3", "config", Main),
+            ("config ~> s3", "config", "s3", Aux),
+            ("stepfunctions -> s3", "stepfunctions", "s3", Main),
+        ];
+        for (line, from, to, rel) in defs {
+            assert!(r.link(from, to, rel).is_none(), "links.toml accepts `{line}`");
+            let src = format!("{base}  - {line}\n");
+            let (m, d) = run(&src);
+            assert!(m.is_none(), "{src}");
+            assert_eq!(first(&d), ("UNSUPPORTED", Some("flows[4]"), Some(line)), "{src}: {:?}", d.errors);
+            assert_eq!(d.errors[0].message, format!("`{line}` is not a supported connection"), "{src}");
+        }
+        assert!(!r.service("alb").unwrap().origin);
+        let (m, d) = run("flows:\n  - alb -> ecs -> aurora\n");
+        assert!(m.is_none());
+        assert_eq!(first(&d), ("UNSUPPORTED", Some("flows[0]"), Some("alb -> ecs")), "{:?}", d.errors);
+        assert!(d.errors[0].message.contains("is not reached by main flows"), "{}", d.errors[0].message);
     }
 
     // Fails if a queue becomes a starting point: nothing sends to it, so the flow still stops.

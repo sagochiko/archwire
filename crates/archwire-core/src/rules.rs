@@ -832,7 +832,7 @@ mod tests {
         assert_eq!(r.service("cognito").unwrap().place_rule.as_deref(), Some("cognito-user-pool-in-one-region"));
         assert!(r.service("user").unwrap().origin);
         let origins: Vec<_> = r.service_keys().into_iter().filter(|k| r.service(k).unwrap().origin).collect();
-        assert_eq!(origins, ["cloudtrail", "cloudwatch", "config", "ec2", "eventbridge", "guardduty", "inspector", "securityhub", "user"]);
+        assert_eq!(origins, ["cloudtrail", "cloudwatch", "config", "ec2", "eventbridge", "guardduty", "inspector", "s3", "securityhub", "user"]);
         assert!(!r.service("ecs").unwrap().kind_hole);
     }
 
