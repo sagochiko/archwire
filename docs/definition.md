@@ -171,6 +171,7 @@ The accepted connections are listed pair by pair in `rules/aws/links.toml`, and 
 | `ecs` | `~>` | `s3` | Logs |
 | `ecs` | `~>` | `cloudwatch` | Logs and metrics |
 | `alb` | `->` | `ec2` | HTTP |
+| `alb` | `->` | `lambda` | Invoke |
 | `ec2` | `->` | `aurora` | Read/Write to the writer, Read to a reader |
 | `ec2` | `->` | `s3` | Read/Write |
 | `ec2` | `->` | `dynamodb` | Read/Write |
@@ -245,7 +246,9 @@ A pair means the services, whatever the parts are named: `lambda.resize -> s3.up
 
 Events between EventBridge, SNS, SQS, Lambda and S3 are main flows. `eventbridge -> lambda` and `eventbridge -> sqs` are targets of an EventBridge rule; EventBridge is a starting point, so a schedule such as `- eventbridge -> lambda -> dynamodb` is accepted without users. `sns -> lambda` and `sns -> sqs` are subscriptions to a topic, so one topic can fan out to several queues, such as `- sns -> sqs.mail -> lambda.mail` and `- sns -> sqs.audit -> lambda.audit`. `sqs -> lambda` is drawn from the queue to the function, the way the messages go, although the Lambda service polls the queue. `lambda -> sqs` and `lambda -> sns` are a function sending messages to a queue or publishing to a topic; `ecs -> sqs`, `ecs -> sns`, `ec2 -> sqs` and `ec2 -> sns` are the same from a service or an instance in a private subnet, and leave a route to choose like its other lines out of the VPC. `s3 -> lambda`, `s3 -> sqs` and `s3 -> sns` are event notifications of a bucket, and `s3 -> eventbridge` is a bucket sending its events to EventBridge, whose rules then send them on. A bucket is a starting point, so `- s3 -> lambda -> dynamodb` is accepted without users; write `user -> s3` or `cloudfront -> s3` before it when the diagram should show who puts the objects. `dynamodb -> lambda` is a function invoked with the records of a table's stream, drawn from the table to the function like a queue's messages. `lambda -> eventbridge` is a function sending events to an event bus, whose rules then send them on, such as `- lambda.order -> eventbridge` with `- eventbridge -> lambda.ship` and `- eventbridge -> sqs -> lambda.bill`; from a function attached to the VPC it leaves a route to choose. A queue or a topic is not a starting point: its main flows are accepted once a main flow from a starting point reaches it, so `- sqs -> lambda -> dynamodb` alone stops with `UNSUPPORTED`. A main flow back to a part it left, such as `- user -> apigateway(http) -> lambda.a -> sqs -> lambda.a`, stops with `UNSUPPORTED` too, see below.
 
-`stepfunctions -> lambda`, `stepfunctions -> sns`, `stepfunctions -> sqs`, `stepfunctions -> dynamodb` and `stepfunctions -> ssm` are tasks of a state machine calling those services. `apigateway -> stepfunctions` is an API that starts an execution of the state machine, from an HTTP API or a REST API, so an API can start a workflow without a function in between: `- user -> apigateway(http) -> stepfunctions -> dynamodb`. A state machine is not a starting point; write the API or the EventBridge rule that starts it. A function behind a load balancer (`alb -> lambda`), a service calling a load balancer (`ecs -> alb`), the users resolving a name in Route 53 (`user -> route53`) and API Gateway sending to ECS (`apigateway -> ecs`) are not accepted.
+`alb -> lambda` is a function registered as a target of the load balancer, which invokes it directly instead of using a network connection, so the line leaves no route to choose. The function is drawn outside the VPC, in the Region, unless it sends a main flow to `aurora`; then it is drawn in each private subnet like any function attached to the VPC.
+
+`stepfunctions -> lambda`, `stepfunctions -> sns`, `stepfunctions -> sqs`, `stepfunctions -> dynamodb` and `stepfunctions -> ssm` are tasks of a state machine calling those services. `apigateway -> stepfunctions` is an API that starts an execution of the state machine, from an HTTP API or a REST API, so an API can start a workflow without a function in between: `- user -> apigateway(http) -> stepfunctions -> dynamodb`. A state machine is not a starting point; write the API or the EventBridge rule that starts it. A service calling a load balancer (`ecs -> alb`), the users resolving a name in Route 53 (`user -> route53`) and API Gateway sending to ECS (`apigateway -> ecs`) are not accepted.
 
 `ecs -> secretsmanager`, `ec2 -> secretsmanager` and `lambda -> secretsmanager` are a service, an instance or a function reading a secret, drawn from the part that reads it to Secrets Manager inside the Region frame. From a part in a private subnet, including a function attached to the VPC, the line leaves a route to choose like its other lines out of the VPC, `route.ecs.secretsmanager` answered `endpoint` or `nat`; a function outside the VPC reads it without a route. Secrets Manager is not attached to a part with `--`, because an association line would not show how a private subnet reaches it. The secret Aurora keeps for its master user (`aurora -> secretsmanager`), a rotation function (`secretsmanager -> lambda`) and a KMS key on a secret (`kms -- secretsmanager`) are not drawn.
 
@@ -616,7 +619,7 @@ flows:
 {
   "versions": {
     "archwire": "0.1.1",
-    "rules": "2026.11.17"
+    "rules": "2026.11.18"
   },
   "derived": [],
   "holes": [],

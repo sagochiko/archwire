@@ -106,7 +106,7 @@ skill はエージェントに3つのことを指示している。定義を書�
 
 ## 描ける構成
 
-- Application Load Balancer、ECS か EC2、Aurora を使う Web 構成。Aurora は MySQL 互換か PostgreSQL 互換かも書ける。VPC は1つで、Availability Zone は2つか3つ
+- Application Load Balancer、ECS か EC2、Aurora を使う Web 構成。Aurora は MySQL 互換か PostgreSQL 互換かも書ける。VPC は1つで、Availability Zone は2つか3つ。Lambda 関数もロードバランサーのターゲットにできる
 - VPC の無い API。CloudFront、S3、API Gateway、Lambda、DynamoDB、Cognito を使う
 - その2つを1つの定義に並べた形。Aurora につなぐ Lambda 関数は VPC の中に描く
 - 検出から通知への流れ。GuardDuty、Inspector、Security Hub、Config、CloudTrail から、EventBridge、SNS、Step Functions、Systems Manager へつなぐ。Config が S3 へ届ける設定の履歴も描ける
