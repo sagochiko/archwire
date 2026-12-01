@@ -678,8 +678,8 @@ mod tests {
         assert_eq!(
             r.service_keys(),
             [
-                "acm", "alb", "apigateway", "athena", "aurora", "cloudfront", "cloudtrail", "cloudwatch", "cognito", "config", "dynamodb",
-                "ec2", "ecs", "eventbridge", "glue", "guardduty", "igw", "inspector", "internet", "kms", "lambda", "nat", "rds", "route53", "s3",
+                "acm", "alb", "apigateway", "athena", "aurora", "cloudfront", "cloudtrail", "cloudwatch", "codebuild", "codedeploy", "codepipeline", "cognito", "config", "dynamodb",
+                "ec2", "ecr", "ecs", "eventbridge", "glue", "guardduty", "igw", "inspector", "internet", "kms", "lambda", "nat", "rds", "route53", "s3",
                 "secretsmanager", "securityhub", "securitylake", "sns", "sqs", "ssm", "stepfunctions", "user", "waf",
             ]
         );
@@ -927,7 +927,7 @@ mod tests {
         assert_eq!(r.service("cognito").unwrap().place_rule, ["cognito-user-pool-in-one-region"]);
         assert!(r.service("user").unwrap().origin);
         let origins: Vec<_> = r.service_keys().into_iter().filter(|k| r.service(k).unwrap().origin).collect();
-        assert_eq!(origins, ["cloudtrail", "cloudwatch", "config", "ec2", "eventbridge", "guardduty", "inspector", "s3", "securityhub", "user"]);
+        assert_eq!(origins, ["cloudtrail", "cloudwatch", "codepipeline", "config", "ec2", "eventbridge", "guardduty", "inspector", "s3", "securityhub", "user"]);
         assert!(!r.service("ecs").unwrap().kind_hole);
     }
 

@@ -1,4 +1,4 @@
-version = "2026.12.01"
+version = "2026.12.02"
 
 # kind = "constraint": states an AWS constraint; `source` (AWS documentation URL) is required.
 # kind = "default": a choice archwire makes when the definition is silent; `source` is optional.
@@ -259,3 +259,9 @@ kind = "constraint"
 source = "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Concepts.MultiAZSingleStandby.html"
 reason_en = "In a Multi-AZ DB instance deployment, Amazon RDS provisions and maintains a synchronous standby replica in a different Availability Zone, and a standby replica can't be used to serve read traffic. archwire joins the lines to and from other parts to the primary only, and draws a line for the synchronous replication from the primary to the standby."
 reason_ja = "マルチ AZ の DB インスタンス配置では、Amazon RDS が別のアベイラビリティゾーンに同期スタンバイレプリカを用意して維持する。スタンバイレプリカは読み取りのトラフィックを受けるのに使えない。archwire は、ほかの部品との線をプライマリにだけつなぎ、プライマリからスタンバイへ同期レプリケーションの線を引く。"
+
+[[rule]]
+id = "cicd-parts-in-one-frame"
+kind = "default"
+reason_en = "In a diagram with a VPC, the parts of a CI/CD pipeline, and a part that only feeds them, are drawn together in one frame beside the VPC, apart from the parts they deploy to."
+reason_ja = "VPC のある図では、CI/CD パイプラインの部品と、それにだけ送る部品を、1つの枠にまとめて VPC の横に描き、デプロイ先の部品と分ける。"

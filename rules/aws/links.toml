@@ -679,3 +679,63 @@ from = "rds"
 to = "cloudwatch"
 rel = "aux"
 label = "logs_metrics"
+
+[[link]]
+from = "s3"
+to = "codepipeline"
+rel = "main"
+label = "source"
+
+[[link]]
+from = "codepipeline"
+to = "codebuild"
+rel = "main"
+label = "build"
+
+[[link]]
+from = "codebuild"
+to = "ecr"
+rel = "main"
+label = "push_image"
+
+[[link]]
+from = "codepipeline"
+to = "codedeploy"
+rel = "main"
+label = "deploy"
+
+[[link]]
+from = "codedeploy"
+to = "ecs"
+rel = "main"
+label = "deploy"
+
+[[link]]
+from = "codedeploy"
+to = "ec2"
+rel = "main"
+label = "deploy"
+
+[[link]]
+from = "codedeploy"
+to = "lambda"
+rel = "main"
+label = "deploy"
+
+[[link]]
+from = "codepipeline"
+to = "ecs"
+rel = "main"
+label = "deploy"
+
+[[link]]
+from = "codepipeline"
+to = "s3"
+rel = "main"
+label = "deploy"
+
+[[link]]
+from = "ecs"
+to = "ecr"
+rel = "main"
+label = "pull_image"

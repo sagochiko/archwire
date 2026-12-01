@@ -279,3 +279,27 @@ ja = "種類未定"
 ["Amazon ECS (Fargate)"]
 en = "Amazon ECS (Fargate)"
 ja = "Amazon ECS（Fargate）"
+
+[source]
+en = "Source"
+ja = "ソース"
+
+[build]
+en = "Build"
+ja = "ビルド"
+
+[push_image]
+en = "Push image"
+ja = "イメージを push"
+
+[deploy]
+en = "Deploy"
+ja = "デプロイ"
+
+[pull_image]
+en = "Pull image"
+ja = "イメージを pull"
+
+[group_cicd]
+en = "CI/CD pipeline"
+ja = "CI/CD パイプライン"

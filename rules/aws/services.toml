@@ -389,3 +389,52 @@ icon = "service"
 shape = "secrets_manager"
 color = "#DD344C"
 label = "AWS Secrets Manager"
+
+[[service]]
+key = "codepipeline"
+scope = "regional"
+place = "single"
+icon = "service"
+shape = "codepipeline"
+color = "#C925D1"
+label = "AWS CodePipeline"
+origin = true
+group = "cicd"
+
+[[service]]
+key = "codebuild"
+scope = "regional"
+place = "single"
+icon = "service"
+shape = "codebuild"
+color = "#C925D1"
+label = "AWS CodeBuild"
+group = "cicd"
+
+[[service]]
+key = "codedeploy"
+scope = "regional"
+place = "single"
+icon = "service"
+shape = "codedeploy"
+color = "#C925D1"
+label = "AWS CodeDeploy"
+group = "cicd"
+
+[[service]]
+key = "ecr"
+scope = "regional"
+place = "single"
+icon = "service"
+shape = "ecr"
+color = "#ED7100"
+label = "Amazon ECR"
+group = "cicd"
+
+# Parts of services with the same `group` are drawn in one frame inside the Region when the
+# diagram has a VPC, with a part that only feeds them. `label` is a key of labels.toml, `rule`
+# gives the frame its reason.
+[[group]]
+key = "cicd"
+label = "group_cicd"
+rule = "cicd-parts-in-one-frame"

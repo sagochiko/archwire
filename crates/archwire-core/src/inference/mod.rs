@@ -590,7 +590,7 @@ mod tests {
         assert!(m.is_none());
         assert_eq!(d.errors.len(), 1, "{:?}", d.errors);
         assert_eq!(first(&d), ("UNSUPPORTED", Some("flows[1]"), Some("waf -- cloudfront")));
-        assert_eq!(d.errors[0].message, "`waf -- cloudfront` needs `cloudfront` on a main flow (->) from `cloudtrail`, `cloudwatch`, `config`, `ec2`, `eventbridge`, `guardduty`, `inspector`, `s3`, `securityhub`, `user`");
+        assert_eq!(d.errors[0].message, "`waf -- cloudfront` needs `cloudfront` on a main flow (->) from `cloudtrail`, `cloudwatch`, `codepipeline`, `config`, `ec2`, `eventbridge`, `guardduty`, `inspector`, `s3`, `securityhub`, `user`");
     }
 
     #[test]
@@ -630,7 +630,7 @@ mod tests {
         assert!(m.is_none());
         assert_eq!(d.errors.len(), 1, "{:?}", d.errors);
         assert_eq!(first(&d), ("UNSUPPORTED", Some("flows[1]"), Some("cloudfront ~> cloudwatch")));
-        assert_eq!(d.errors[0].message, "`cloudfront ~> cloudwatch` needs `cloudfront` on a main flow (->) from `cloudtrail`, `cloudwatch`, `config`, `ec2`, `eventbridge`, `guardduty`, `inspector`, `s3`, `securityhub`, `user`");
+        assert_eq!(d.errors[0].message, "`cloudfront ~> cloudwatch` needs `cloudfront` on a main flow (->) from `cloudtrail`, `cloudwatch`, `codepipeline`, `config`, `ec2`, `eventbridge`, `guardduty`, `inspector`, `s3`, `securityhub`, `user`");
         let (m, d) = run("flows:\n  - user -> cloudfront -> s3\n  - cloudfront ~> cloudwatch\n");
         assert!(d.errors.is_empty(), "{:?}", d.errors);
         assert!(m.is_some());
@@ -672,7 +672,7 @@ mod tests {
         assert_eq!(first(&d), ("UNSUPPORTED", Some("flows[0]"), Some("stepfunctions -> sns")));
         assert_eq!(
             d.errors[0].message,
-            "`stepfunctions -> sns` is not reached by main flows (->) from `cloudtrail`, `cloudwatch`, `config`, `ec2`, `eventbridge`, `guardduty`, `inspector`, `s3`, `securityhub`, `user`"
+            "`stepfunctions -> sns` is not reached by main flows (->) from `cloudtrail`, `cloudwatch`, `codepipeline`, `config`, `ec2`, `eventbridge`, `guardduty`, `inspector`, `s3`, `securityhub`, `user`"
         );
         let (m, d) = run("flows:\n  - lambda -> dynamodb\n");
         assert!(m.is_none());
@@ -2453,8 +2453,8 @@ mod tests {
     fn unknown_names_are_reported_in_full() {
         let (_, d) = run("flows:\n  - user -> cloudfrnt -> alb -> ecs(lambda)\n");
         let services = [
-            "acm", "alb", "apigateway", "athena", "aurora", "cloudfront", "cloudtrail", "cloudwatch", "cognito", "config", "dynamodb",
-            "ec2", "ecs", "eventbridge", "glue", "guardduty", "inspector", "internet", "kms", "lambda", "rds", "route53", "s3", "secretsmanager", "securityhub", "securitylake",
+            "acm", "alb", "apigateway", "athena", "aurora", "cloudfront", "cloudtrail", "cloudwatch", "codebuild", "codedeploy", "codepipeline", "cognito", "config", "dynamodb",
+            "ec2", "ecr", "ecs", "eventbridge", "glue", "guardduty", "inspector", "internet", "kms", "lambda", "rds", "route53", "s3", "secretsmanager", "securityhub", "securitylake",
             "sns", "sqs", "ssm", "stepfunctions", "user", "waf",
         ];
         assert_eq!(d.errors, [
