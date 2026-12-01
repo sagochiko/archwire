@@ -1156,6 +1156,44 @@ mod tests {
         assert_eq!(texts("configuration_history"), ("Configuration history".to_string(), "設定の履歴".to_string()));
     }
 
+    // Fails if a function behind the load balancer stops, gets another label, is drawn in the VPC
+    // although it reaches no Aurora, leaves a route to choose, or is drawn with a note naming a line,
+    // with two or three zones, in English or Japanese, in either direction; or if a function behind
+    // the load balancer that reaches Aurora is not drawn once per zone in the private subnets.
+    #[test]
+    fn a_function_behind_the_load_balancer_is_invoked() {
+        let r = Rules::builtin();
+        assert_eq!(r.link("alb", "lambda", Rel::Main).map(|l| l.label.as_str()), Some("invoke"));
+        for flows in [
+            "flows:\n  - user -> alb -> lambda -> dynamodb\n",
+            "flows:\n  - user -> cloudfront -> alb -> ecs -> aurora\n  - alb -> lambda -> dynamodb\n",
+            "flows:\n  - user -> alb.web -> ecs\n  - user -> alb.api -> lambda.api -> s3\n  - acm -- alb.api\n  - waf -- alb.api\n",
+        ] {
+            let (m, d) = passes(flows);
+            assert!(d.holes.is_empty(), "{flows}: {:?}", hole_ids(&d));
+            let to = if flows.contains("lambda.api") { "lambda.api" } else { "lambda" };
+            assert_eq!(node_of(&m, to), (Area::Region, None), "{flows}");
+            assert!(m.edges.iter().any(|e| e.to == to && e.from.starts_with("alb") && e.label == "invoke"), "{flows}: no alb -> {to}");
+            for (lang, code) in [(Lang::En, "en"), (Lang::Ja, "ja")] {
+                let text = r.text("invoke", lang);
+                for set in ["direction: down\n  azs: 2", "direction: right\n  azs: 3"] {
+                    let out = crate::compile(&format!("{flows}set:\n  lang: {code}\n  {set}\n"));
+                    assert_eq!(out.diagnostics.exit_code(), 0, "{flows} {code} {set}: {:?}", out.diagnostics.errors);
+                    assert!(out.diagnostics.notes.iter().all(|n| !n.contains("edge-")), "{flows} {code} {set}: {:?}", out.diagnostics.notes);
+                    let drawio = out.drawio.unwrap_or_else(|| panic!("{flows} {code}: no diagram"));
+                    assert!(drawio.contains(&format!("value=\"{text}\"")), "{flows} {code}: no label {text}");
+                }
+            }
+        }
+        let (m, d) = passes("flows:\n  - user -> alb -> lambda -> aurora\n");
+        assert!(d.holes.is_empty(), "{:?}", hole_ids(&d));
+        assert_eq!(spot(&m, "lambda-1a"), (PRIVATE, Some(0), None));
+        assert_eq!(spot(&m, "lambda-1c"), (PRIVATE, Some(1), None));
+        for to in ["lambda-1a", "lambda-1c"] {
+            assert!(m.edges.iter().any(|e| e.from == "alb" && e.to == to && e.label == "invoke"), "no alb -> {to}");
+        }
+    }
+
     // Fails if a bucket cannot start a flow without users, or if being a starting point lets
     // through what the other checks stop: a loop back to the bucket, a function outside the VPC
     // going to the internet, a key on a bucket that is on no main flow.
@@ -1192,8 +1230,7 @@ mod tests {
         }
     }
 
-    // Fails if a pair left out on purpose is accepted: a function behind the load balancer, ECS
-    // calling the load balancer, the users resolving names in Route 53, API Gateway to ECS, the
+    // Fails if a pair left out on purpose is accepted: ECS calling the load balancer, the users resolving names in Route 53, API Gateway to ECS, the
     // reverse of a new pair, or Config delivering to S3 on an auxiliary flow. The list of
     // connections is asked directly as well. The load balancer does not start a flow.
     #[test]
@@ -1201,7 +1238,6 @@ mod tests {
         let r = Rules::builtin();
         let base = "flows:\n  - user -> cloudfront -> alb -> ecs -> aurora\n  - user -> apigateway(http) -> stepfunctions -> sqs\n  - stepfunctions -> dynamodb\n  - config -> sns\n";
         let defs = [
-            ("alb -> lambda", "alb", "lambda", Main),
             ("ecs -> alb", "ecs", "alb", Main),
             ("user -> route53", "user", "route53", Main),
             ("apigateway -> ecs", "apigateway", "ecs", Main),
