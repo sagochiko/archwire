@@ -3214,4 +3214,41 @@ set:
         let (y0, y1) = (v[0].1.min(v[1].1), v[0].1.max(v[1].1));
         x0 < v[0].0 && v[0].0 < x1 && y0 < h[0].1 && h[0].1 < y1
     }
+
+    // Fails if a starting point outside the VPC that sends straight to a function attached to the
+    // VPC stops the layout, or its diagram carries a note naming a line: one function or two named
+    // ones, a function that also sends out of the VPC, next to a Web architecture, with two or three
+    // zones, in either direction. Every starting point the rules data lets send to a function is tried.
+    #[test]
+    fn a_starting_point_into_a_function_in_the_vpc_is_laid_out() {
+        let r = crate::rules::Rules::builtin();
+        let origins: Vec<String> = r
+            .service_keys()
+            .into_iter()
+            .filter(|k| r.service(k).is_some_and(|s| s.origin) && r.link(k, "lambda", Rel::Main).is_some())
+            .collect();
+        assert!(origins.len() >= 2, "{origins:?}");
+        let web = "  - user -> cloudfront -> alb -> ecs -> aurora\n";
+        let mut failed = Vec::new();
+        for o in &origins {
+            let shapes = [
+                format!("flows:\n  - {o} -> lambda -> aurora\n"),
+                format!("flows:\n  - {o} -> lambda.a -> aurora\n  - {o} -> lambda.b -> aurora\n"),
+                format!("flows:\n  - {o} -> lambda -> aurora\n  - lambda -> dynamodb\nchoose:\n  route.lambda.dynamodb: endpoint\n"),
+                format!("flows:\n{web}  - {o} -> lambda -> aurora\n"),
+                format!("flows:\n{web}  - {o} -> lambda.a -> aurora\n  - {o} -> lambda.b -> aurora\n"),
+            ];
+            for src in &shapes {
+                for set in ["direction: down\n  azs: 2", "direction: down\n  azs: 3", "direction: right\n  azs: 2", "direction: right\n  azs: 3"] {
+                    let src = format!("{src}set:\n  {set}\n");
+                    let out = crate::compile(&src);
+                    let d = &out.diagnostics;
+                    if out.drawio.is_none() || d.exit_code() != 0 || d.notes.iter().any(|n| n.contains("edge-")) {
+                        failed.push(format!("{src}{:?} {:?}", d.errors.iter().map(|e| &e.message).collect::<Vec<_>>(), d.notes));
+                    }
+                }
+            }
+        }
+        assert!(failed.is_empty(), "{} failed:\n{}", failed.len(), failed.join("\n"));
+    }
 }
