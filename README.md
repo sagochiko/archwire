@@ -106,9 +106,9 @@ The skill tells the agent to read `archwire list` before writing, to ask you whe
 
 ## Supported architectures
 
-- A Web architecture with an Application Load Balancer, ECS or EC2, and Aurora (MySQL or PostgreSQL compatible, if written), in one VPC with two or three Availability Zones; a Lambda function can also be a target of the load balancer
+- A Web architecture with an Application Load Balancer, ECS or EC2, and Aurora (MySQL or PostgreSQL compatible, if written) or RDS (MySQL, PostgreSQL, MariaDB, Oracle or SQL Server, if written; drawn as a Multi-AZ DB instance deployment with a primary and a standby), in one VPC with two or three Availability Zones; a Lambda function can also be a target of the load balancer
 - An API without a VPC, with CloudFront, S3, API Gateway, Lambda, DynamoDB and Cognito
-- Both in one definition, with a Lambda function that reaches Aurora drawn in the VPC
+- Both in one definition, with a Lambda function that reaches Aurora or RDS drawn in the VPC
 - A flow from detection to notification, from GuardDuty, Inspector, Security Hub, Config or CloudTrail to EventBridge, SNS, Step Functions or Systems Manager, and the configuration history Config delivers to S3
 - A Step Functions state machine started by API Gateway (HTTP API or REST API) or an EventBridge rule, whose tasks call Lambda, DynamoDB, SQS, SNS or Systems Manager
 - Log analysis with Security Lake, Athena and the Glue Data Catalog

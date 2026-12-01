@@ -34,9 +34,9 @@ The order of the lines changes the diagram only through the main flows and throu
 
 ### With a VPC or without
 
-A definition that writes a service that sits in a VPC (`alb`, `ecs`, `ec2` or `aurora`) is drawn with one VPC, as described under [Definitions with a VPC](#definitions-with-a-vpc). A definition without them is drawn without a VPC, as described under [Definitions without a VPC](#definitions-without-a-vpc). Which settings may be written depends on this, see [set](#set).
+A definition that writes a service that sits in a VPC (`alb`, `ecs`, `ec2`, `aurora` or `rds`) is drawn with one VPC, as described under [Definitions with a VPC](#definitions-with-a-vpc). A definition without them is drawn without a VPC, as described under [Definitions without a VPC](#definitions-without-a-vpc). Which settings may be written depends on this, see [set](#set).
 
-The other services can be written in either. In a definition with a VPC, a Lambda function that sends a main flow to Aurora is attached to the VPC, as described under [A function attached to the VPC](#a-function-attached-to-the-vpc). Every other part of those services is drawn outside the VPC, as it would be without one.
+The other services can be written in either. In a definition with a VPC, a Lambda function that sends a main flow to Aurora or RDS is attached to the VPC, as described under [A function attached to the VPC](#a-function-attached-to-the-vpc). Every other part of those services is drawn outside the VPC, as it would be without one.
 
 ### Services
 
@@ -52,10 +52,11 @@ The other services can be written in either. In a definition with a VPC, a Lambd
 | `ecs` | Amazon ECS | `fargate` | in the VPC, in each private subnet |
 | `ec2` | Amazon EC2 | | in the VPC, in each private subnet |
 | `aurora` | Amazon Aurora | `mysql`, `postgresql` | in the VPC, the writer and readers in the private subnets |
+| `rds` | Amazon RDS, drawn as a Multi-AZ DB instance deployment | `mariadb`, `mysql`, `oracle`, `postgresql`, `sqlserver` | in the VPC, the primary in the private subnet of the first zone and the standby in that of the second |
 | `s3` | Amazon S3 | | in the Region |
 | `cloudwatch` | Amazon CloudWatch | | in the Region |
 | `apigateway` | Amazon API Gateway | `http`, `rest` | in the Region |
-| `lambda` | AWS Lambda | | in the Region, or in each private subnet of the VPC when it sends a main flow to `aurora` |
+| `lambda` | AWS Lambda | | in the Region, or in each private subnet of the VPC when it sends a main flow to `aurora` or `rds` |
 | `dynamodb` | Amazon DynamoDB | | in the Region |
 | `cognito` | Amazon Cognito user pool. Only as `user -> cognito` or `cognito -- apigateway` | | in the Region |
 | `guardduty` | Amazon GuardDuty | | in the Region |
@@ -183,6 +184,10 @@ The accepted connections are listed pair by pair in `rules/aws/links.toml`, and 
 | `aurora` | `->` | `s3` | Read/Write |
 | `aurora` | `->` | `internet` | Outbound |
 | `aurora` | `~>` | `cloudwatch` | Logs and metrics |
+| `ecs` | `->` | `rds` | Read/Write |
+| `ec2` | `->` | `rds` | Read/Write |
+| `lambda` | `->` | `rds` | Read/Write |
+| `rds` | `~>` | `cloudwatch` | Logs and metrics |
 | `guardduty` | `->` | `eventbridge` | Findings |
 | `guardduty` | `->` | `securityhub` | Findings |
 | `inspector` | `->` | `eventbridge` | Findings |
@@ -289,13 +294,13 @@ A main flow from a part in a private subnet to a part in the Region outside the 
 
 ## Definitions with a VPC
 
-archwire adds what the path needs and lays the parts out as described under [How the parts are laid out with a VPC](#how-the-parts-are-laid-out-with-a-vpc). Public subnets are drawn when a part goes in one: the load balancer, or the NAT gateways. Private subnets are drawn when a part goes in one: ECS, EC2, Aurora, or a function attached to the VPC. The Internet Gateway is added for an internet-facing load balancer, and for traffic going out to the internet. A note in the report says that auxiliary flows are not given a network route.
+archwire adds what the path needs and lays the parts out as described under [How the parts are laid out with a VPC](#how-the-parts-are-laid-out-with-a-vpc). Public subnets are drawn when a part goes in one: the load balancer, or the NAT gateways. Private subnets are drawn when a part goes in one: ECS, EC2, Aurora, RDS, or a function attached to the VPC. The Internet Gateway is added for an internet-facing load balancer, and for traffic going out to the internet. A note in the report says that auxiliary flows are not given a network route.
 
 `internet` is never drawn. `ecs -> internet` says the ECS tasks make outbound requests; `ec2 -> internet`, `aurora -> internet` and `lambda -> internet` for a function attached to the VPC say the same. archwire adds a NAT gateway in each public subnet, one per Availability Zone unless `nat` is `single`, and the lines from each copy of the part to the NAT gateway in its zone and on to the Internet Gateway, all labelled "Outbound". Parts that go out share the same NAT gateways.
 
 ### A function attached to the VPC
 
-A Lambda function that sends a main flow to Aurora is attached to the VPC and drawn in the private subnet of each Availability Zone, one copy per zone, like ECS. Functions are never drawn in a public subnet. A function without a main flow to Aurora stays outside the VPC, even in a definition with one. The `mix.yaml` of [the examples](examples.md#a-function-in-a-vpc) shows the first:
+A Lambda function that sends a main flow to Aurora or RDS is attached to the VPC and drawn in the private subnet of each Availability Zone, one copy per zone, like ECS. Functions are never drawn in a public subnet. A function without a main flow to Aurora or RDS stays outside the VPC, even in a definition with one. The `mix.yaml` of [the examples](examples.md#a-function-in-a-vpc) shows the first:
 
 <!-- archwire-test: compile exit=2 case=mix-vpc-ja holes=route.lambda.s3 -->
 ```yaml
@@ -307,7 +312,7 @@ set:
   lang: ja
 ```
 
-`compile` exits with 2, with the hole `route.lambda.s3`. API Gateway, S3 and CloudWatch are in the Region outside the VPC. Each copy of the function has a line to the writer, labelled Read/Write, and a line to the reader, labelled Read. The function gets two reasons: `function-attaches-to-resource-vpc`, a constraint, for being in the private subnets, and `attached-function-per-az`, a default, for being drawn once per zone. The VPC and its zones get their reasons from the first part in the definition that has them, the load balancer, EC2 or Aurora. Here it is Aurora, so the VPC gets `aurora-cluster-in-vpc`, the zones `aurora-subnet-group-two-azs`, and their number `default-two-azs-for-database`. When the load balancer comes first, they get `load-balancer-in-vpc`, `alb-spans-two-azs` and `default-two-azs`. When EC2 comes first, the VPC gets `ec2-instance-in-subnet`, the zones no constraint, and their number `default-two-azs-for-instances`. With `set: direction: right` this definition is the acceptance case `tests/cases/mix-vpc-ja-right`, and without the direction `tests/cases/mix-vpc-ja`.
+`compile` exits with 2, with the hole `route.lambda.s3`. API Gateway, S3 and CloudWatch are in the Region outside the VPC. Each copy of the function has a line to the writer, labelled Read/Write, and a line to the reader, labelled Read. The function gets two reasons: `function-attaches-to-resource-vpc`, a constraint, for being in the private subnets, and `attached-function-per-az`, a default, for being drawn once per zone. The VPC and its zones get their reasons from the first part in the definition that has them, the load balancer, EC2, Aurora or RDS. Here it is Aurora, so the VPC gets `aurora-cluster-in-vpc`, the zones `aurora-subnet-group-two-azs`, and their number `default-two-azs-for-database`. When the load balancer comes first, they get `load-balancer-in-vpc`, `alb-spans-two-azs` and `default-two-azs`. When EC2 comes first, the VPC gets `ec2-instance-in-subnet`, the zones no constraint, and their number `default-two-azs-for-instances`. When RDS comes first, the VPC gets `db-instance-in-vpc`, the zones `db-subnet-group-two-azs`, and their number `default-two-azs-for-database`. With `set: direction: right` this definition is the acceptance case `tests/cases/mix-vpc-ja-right`, and without the direction `tests/cases/mix-vpc-ja`.
 
 With `lambda -> internet` added, the function gets `attached-function-internet-through-nat` too, and its traffic goes out through NAT gateways. `lambda -> internet` for a function outside the VPC stops, as in the table above.
 
@@ -322,13 +327,13 @@ flows:
 
 `compile` exits with 0. The function is not connected to Aurora, so it is drawn outside the VPC. In the acceptance case `tests/cases/mix-web-ja`, `lambda.api` reaches Aurora and is drawn in the VPC next to ECS, while `lambda.report` reaches only DynamoDB and is drawn outside the VPC. `tests/cases/mix-beside-ja` has the same two kinds of function without a load balancer.
 
-archwire does not draw RDS Proxy: the line from a function to Aurora goes to Aurora directly.
+archwire does not draw RDS Proxy: the line from a function to Aurora or RDS goes to the database directly.
 
 ### How the parts are laid out with a VPC
 
 Outside the VPC, the parts are laid out as in a definition without a VPC (see [How the parts are laid out](#how-the-parts-are-laid-out)), in the direction `set.direction` gives: from top to bottom, or from left to right with `direction: right`. Users and CloudFront come first, then the Region frame, which holds the VPC and the Regional services. The VPC takes a place in its rank like one large part, and comes first in that rank. When no main flow enters or leaves the VPC, as in `- ec2 -> internet` or `- ec2 -> aurora` alone, the VPC is the first rank. So S3 in `cloudfront -> s3` goes to the right of the VPC in a top-to-bottom diagram, and below it in a left-to-right one. A Regional part that flows into the VPC, such as API Gateway in `apigateway -> lambda` with the function attached, comes in a rank before the VPC, and so does a starting point that sends a main flow straight into it, such as the bucket in `- s3 -> lambda -> aurora` (the acceptance case `tests/cases/s3-vpc-ja`). A part that only parts inside the VPC connect to and that sends no main flow into it, such as CloudWatch in `ecs ~> cloudwatch`, goes to the right of the VPC in both directions.
 
-The inside of the VPC is the same in both directions. The Availability Zones stand side by side, and in each zone the public subnet is above the private one. Inside the subnets the main flows run from top to bottom, so in `alb -> ecs -> aurora` ECS is above Aurora. ECS, EC2 and a function attached to the VPC get a copy in each zone. Aurora's writer is in the first zone and its readers in the zones after it.
+The inside of the VPC is the same in both directions. The Availability Zones stand side by side, and in each zone the public subnet is above the private one. Inside the subnets the main flows run from top to bottom, so in `alb -> ecs -> aurora` ECS is above Aurora. ECS, EC2 and a function attached to the VPC get a copy in each zone. Aurora's writer is in the first zone and its readers in the zones after it. RDS is drawn as a Multi-AZ DB instance deployment: the primary is in the first zone and the standby in the second, and with three zones the third has no copy of it. The standby does not serve reads, so every line written to or from RDS joins the primary only, and a dashed line labelled Synchronous replication runs from the primary to the standby. RDS gets three reasons: `db-instance-in-private` and `multi-az-db-instance-by-default`, defaults, for its subnets and for drawing a primary and a standby, and `multi-az-standby-serves-no-reads`, a constraint, for the lines.
 
 When no line comes down into the private subnets from above, which is when the VPC has no public subnet, nothing spans the zones and no line from outside the VPC enters a private part, the parts stand in the middle of their private subnet, with as much room on the left as on the right. When lines run between private parts, as in `ec2 -> aurora`, each subnet is made wider by the same amount on both sides, so that the labels beside those lines, and the label of the replication line to the next zone, stay inside the subnet. Otherwise the first column keeps to the right of the zone's and the subnet's names, so that the lines coming down pass them. The acceptance case `tests/cases/ec2-aurora-ja` shows EC2 above Aurora in the middle of the subnets.
 
@@ -350,7 +355,7 @@ flows:
   - waf -- alb
 ```
 
-A line's label says which zones it stands for. With two zones, archwire draws the lines between parts in different zones. With three zones it draws no line between copies of two different services in different zones: the line inside the target's zone stands for the lines from every zone into the same part, and a note in the report says so. The replication line from Aurora's writer to each reader still crosses zones. A label ends with "(all AZs)" when the sender has a copy in every zone, and names the zones otherwise. For example, with `azs: 3` and `readers: 1`, Aurora has a copy in two zones only, and `aurora ~> cloudwatch` is labelled "Logs and metrics (from 1a, 1c)". No accepted pair sends from Aurora to a part with a copy in every zone, so every target with a copy in each zone has a sender in its own zone.
+A line's label says which zones it stands for. With two zones, archwire draws the lines between parts in different zones. With three zones it draws no line between copies of two different services in different zones: the line inside the target's zone stands for the lines from every zone into the same part, and a note in the report says so. The replication line from Aurora's writer to each reader, and the one from the RDS primary to its standby, still cross zones. A label ends with "(all AZs)" when the sender has a copy in every zone, and names the zones otherwise. For example, with `azs: 3` and `readers: 1`, Aurora has a copy in two zones only, and `aurora ~> cloudwatch` is labelled "Logs and metrics (from 1a, 1c)". No accepted pair sends from Aurora to a part with a copy in every zone, so every target with a copy in each zone has a sender in its own zone.
 
 Some diagrams are correct but harder to read than they could be, and many services behind one load balancer crowd its lines. Both are described, with the counts measured, in [Limits](limits.md).
 
@@ -435,7 +440,7 @@ The table is for definitions with a VPC. A definition without a VPC accepts only
 |---|---|---|
 | `azs` | `2` or `3`, the number of Availability Zones | `2` |
 | `region` | `ap-northeast-1`. No other Region in this version | `ap-northeast-1` |
-| `readers` | the number of Aurora readers, from `1` up to `azs` minus 1 | `azs` minus 1 |
+| `readers` | the number of Aurora readers, from `1` up to `azs` minus 1; RDS always has one standby | `azs` minus 1 |
 | `nat` | `per-az` (a NAT gateway in each zone) or `single` (one, in the first zone) | `per-az` |
 | `lang` | `en` or `ja`, the language of labels, reasons and notes. Service names stay in English | `en` |
 | `direction` | `down` (the main flows run from top to bottom) or `right` (from left to right) | `down` |
@@ -619,7 +624,7 @@ flows:
 {
   "versions": {
     "archwire": "0.1.1",
-    "rules": "2026.11.18"
+    "rules": "2026.12.01"
   },
   "derived": [],
   "holes": [],
@@ -649,6 +654,7 @@ flows:
         "internet",
         "kms",
         "lambda",
+        "rds",
         "route53",
         "s3",
         "secretsmanager",

@@ -1,6 +1,6 @@
 # Limits
 
-This page is for archwire 0.1.1 with rules data 2026.11.18. The counts below were measured on that version by compiling each definition and counting the notes that name a line (see [Notes](report.md#notes)). Notes that explain the drawing, such as the one on auxiliary flows or on three zones, may be there at any count and are not counted.
+This page is for archwire 0.1.1 with rules data 2026.12.01. The counts below were measured on that version by compiling each definition and counting the notes that name a line (see [Notes](report.md#notes)). Notes that explain the drawing, such as the one on auxiliary flows or on three zones, may be there at any count and are not counted.
 
 A note naming a line means the diagram is still written, but that line could not avoid every icon, label and other line; look at it in the diagram. `LAYOUT_FAILED` means no diagram is written. Writing fewer parts avoids both. They are limits of this layout, not of AWS.
 
@@ -49,13 +49,14 @@ Each of these diagrams is correct.
 
 A connection or shape not listed in [Which connections are accepted](definition.md#which-connections-are-accepted) stops with `UNSUPPORTED`. These are not drawn in this version:
 
-- A Lambda function is drawn in a VPC only in its private subnets, and only when it sends a main flow to Aurora. The line from a function to Aurora is drawn directly; RDS Proxy is not drawn.
+- A Lambda function is drawn in a VPC only in its private subnets, and only when it sends a main flow to Aurora or RDS. The line from a function to Aurora or RDS is drawn directly; RDS Proxy is not drawn.
+- RDS is drawn only as a Multi-AZ DB instance deployment, a primary and one standby. A Single-AZ deployment (no setting drops the standby), a Multi-AZ DB cluster deployment, read replicas and RDS Proxy are not drawn. RDS is reached only by ECS, EC2 and a Lambda function, and sends only an auxiliary flow to CloudWatch (`rds ~> cloudwatch`); `rds -> s3`, `rds -> internet` and the main flows from RDS stop with `UNSUPPORTED`.
 - A route answered with `endpoint` adds no VPC endpoint icon.
 - The endpoint types of API Gateway (edge-optimized, Regional, private) and WebSocket APIs are not drawn. WAF does not attach to API Gateway; `waf` attaches only to `cloudfront` and `alb`. Which API types support AWS WAF is in the AWS comparison [Choose between REST APIs and HTTP APIs](https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-vs-rest.html).
 - Cognito identity pools are not drawn; a user's upload straight to S3 is one line, `user -> s3`.
 - Route 53 attaches only to CloudFront (`route53 -- cloudfront`). It cannot be attached to a load balancer or API Gateway, and it cannot be written on a main or auxiliary flow, such as `user -> route53` or `route53 -> cloudfront`. Hosted zone types, health checks and routing policies are not drawn.
-- A KMS key attaches only to S3 and DynamoDB (`kms -- s3`, `kms -- dynamodb`). It cannot be attached to Aurora, ECS, Lambda, Secrets Manager or other services, and multi-Region keys are not drawn.
-- AWS Secrets Manager is drawn only as the target of a main flow from ECS, EC2 or a Lambda function (`ecs -> secretsmanager`, `ec2 -> secretsmanager`, `lambda -> secretsmanager`). It cannot be attached with `--`, Aurora's own secret for its master user (`aurora -> secretsmanager`) and rotation functions (`secretsmanager -> lambda`) are not drawn, and a route answered with `endpoint` adds no VPC endpoint icon here either.
+- A KMS key attaches only to S3 and DynamoDB (`kms -- s3`, `kms -- dynamodb`). It cannot be attached to Aurora, RDS, ECS, Lambda, Secrets Manager or other services, and multi-Region keys are not drawn.
+- AWS Secrets Manager is drawn only as the target of a main flow from ECS, EC2 or a Lambda function (`ecs -> secretsmanager`, `ec2 -> secretsmanager`, `lambda -> secretsmanager`). It cannot be attached with `--`, Aurora's or RDS's own secret for its master user (`aurora -> secretsmanager`, `rds -> secretsmanager`) and rotation functions (`secretsmanager -> lambda`) are not drawn, and a route answered with `endpoint` adds no VPC endpoint icon here either.
 - Events between EventBridge, SNS, SQS, Lambda, S3 and DynamoDB streams are drawn only along the pairs in the list. A stream invokes only a function (`dynamodb -> lambda`), and only a function or a bucket sends events to an event bus (`lambda -> eventbridge`, `s3 -> eventbridge`). The kinds of SNS topics and SQS queues (standard or FIFO) and dead-letter queues are not drawn. A queue or a topic does not send to ECS or EC2 (`sqs -> ecs` stops); a service that reads a queue is written as the function it invokes.
 - A service does not call a load balancer (`ecs -> alb`), and API Gateway does not send to ECS (`apigateway -> ecs`). The load balancer is not a starting point.
 - A main flow back to a part it left through a part outside the subnets of the VPC, such as `lambda.a -> sqs -> lambda.a`, stops with `UNSUPPORTED`.
