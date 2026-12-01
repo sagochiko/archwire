@@ -36,6 +36,10 @@ ja = "読み取り"
 en = "Replication"
 ja = "レプリケーション"
 
+[sync_replication]
+en = "Synchronous replication"
+ja = "同期レプリケーション"
+
 [logs_metrics]
 en = "Logs and metrics"
 ja = "ログ・メトリクス"
@@ -213,6 +217,14 @@ ja = "Writer"
 [reader]
 en = "Reader"
 ja = "Reader"
+
+[primary]
+en = "Primary"
+ja = "プライマリ"
+
+[standby]
+en = "Standby"
+ja = "スタンバイ"
 
 ["region.ap-northeast-1"]
 en = "Tokyo (ap-northeast-1)"

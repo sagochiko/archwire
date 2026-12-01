@@ -3,7 +3,9 @@
 #
 # `origin = true` marks where main flows start: in the layout without a VPC every main flow must be
 # reachable from such a part. `kind_hole = true` makes a part written without a kind a hole.
-# `place_rule` names the rule that explains where the part is drawn; without it the scope decides.
+# `place_rule` names the rule, or the list of rules, that explains where the part is drawn; without
+# it the scope and the place decide. `place = "primary_standby"` draws a primary in the first zone
+# and a standby in the second; lines to and from the part join the primary only.
 #
 # `derived_role` names the part a service inference adds plays at the VPC's edge: `entry_gateway`
 # where traffic from outside comes in, `egress_nat` where private traffic goes out.
@@ -147,6 +149,38 @@ label = "Amazon Aurora MySQL"
 [service.options.postgresql]
 shape = "aurora"
 label = "Amazon Aurora PostgreSQL"
+
+[[service]]
+key = "rds"
+scope = "vpc"
+subnet = "private"
+place = "primary_standby"
+icon = "service"
+shape = "rds"
+color = "#C925D1"
+label = "Amazon RDS"
+place_rule = ["db-instance-in-private", "multi-az-db-instance-by-default", "multi-az-standby-serves-no-reads"]
+vpc_reasons = { vpc = "db-instance-in-vpc", az = ["db-subnet-group-two-azs"], default_azs = "default-two-azs-for-database" }
+
+[service.options.mysql]
+shape = "rds"
+label = "Amazon RDS for MySQL"
+
+[service.options.postgresql]
+shape = "rds"
+label = "Amazon RDS for PostgreSQL"
+
+[service.options.mariadb]
+shape = "rds"
+label = "Amazon RDS for MariaDB"
+
+[service.options.oracle]
+shape = "rds"
+label = "Amazon RDS for Oracle"
+
+[service.options.sqlserver]
+shape = "rds"
+label = "Amazon RDS for SQL Server"
 
 [[service]]
 key = "s3"

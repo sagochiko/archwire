@@ -12,7 +12,7 @@
 # `from_copies_rule` why there is one copy per zone; the three are written together.
 #
 # `[[derived_link]]` gives the lines inference adds between parts by their roles (`private`,
-# `egress_nat`, `entry_gateway`, `writer`, `reader`), one entry per pair of roles.
+# `egress_nat`, `entry_gateway`, `writer`, `reader`, `primary`, `standby`), one entry per pair of roles.
 
 [[link]]
 from = "user"
@@ -575,6 +575,12 @@ to = "reader"
 rel = "aux"
 label = "replication"
 
+[[derived_link]]
+from = "primary"
+to = "standby"
+rel = "aux"
+label = "sync_replication"
+
 [[link]]
 from = "ecs"
 to = "sqs"
@@ -646,3 +652,30 @@ from = "config"
 to = "s3"
 rel = "main"
 label = "configuration_history"
+
+[[link]]
+from = "ecs"
+to = "rds"
+rel = "main"
+label = "read_write"
+
+[[link]]
+from = "ec2"
+to = "rds"
+rel = "main"
+label = "read_write"
+
+[[link]]
+from = "lambda"
+to = "rds"
+rel = "main"
+label = "read_write"
+from_subnet = "private"
+from_subnet_rule = "function-attaches-to-resource-vpc"
+from_copies_rule = "attached-function-per-az"
+
+[[link]]
+from = "rds"
+to = "cloudwatch"
+rel = "aux"
+label = "logs_metrics"

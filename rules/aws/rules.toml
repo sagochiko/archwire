@@ -1,4 +1,4 @@
-version = "2026.11.18"
+version = "2026.12.01"
 
 # kind = "constraint": states an AWS constraint; `source` (AWS documentation URL) is required.
 # kind = "default": a choice archwire makes when the definition is silent; `source` is optional.
@@ -226,3 +226,36 @@ id = "default-two-azs-for-instances"
 kind = "default"
 reason_en = "No number of Availability Zones was given, so two are used."
 reason_ja = "AZ の数の指定が無いので、2つにする。"
+
+[[rule]]
+id = "db-instance-in-vpc"
+kind = "constraint"
+source = "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_VPC.WorkingWithRDSInstanceinaVPC.html"
+reason_en = "An Amazon RDS DB instance is in a virtual private cloud (VPC), so a VPC is drawn."
+reason_ja = "Amazon RDS の DB インスタンスは仮想プライベートクラウド（VPC）の中にあるので、VPC を描く。"
+
+[[rule]]
+id = "db-subnet-group-two-azs"
+kind = "constraint"
+source = "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_VPC.WorkingWithRDSInstanceinaVPC.html"
+reason_en = "A DB subnet group, the subnets designated for DB instances, must have at least one subnet in at least two Availability Zones in the AWS Region. archwire draws at least two Availability Zones."
+reason_ja = "DB サブネットグループ（DB インスタンスに割り当てるサブネットの集まり）は、AWS リージョンの少なくとも2つのアベイラビリティゾーンに、それぞれ少なくとも1つのサブネットを持たなければならない。archwire は、2つ以上のアベイラビリティゾーンを描く。"
+
+[[rule]]
+id = "db-instance-in-private"
+kind = "default"
+reason_en = "No subnet was given, so the DB instance is placed in private subnets so it is not reachable from the internet."
+reason_ja = "サブネットの指定が無いので、DB インスタンスはインターネットから届かないプライベートサブネットに置く。"
+
+[[rule]]
+id = "multi-az-db-instance-by-default"
+kind = "default"
+reason_en = "No deployment was given, so a Multi-AZ DB instance deployment is drawn: the primary DB instance in the first Availability Zone and its standby in the second."
+reason_ja = "配置の指定が無いので、マルチ AZ の DB インスタンス配置を描く。プライマリの DB インスタンスを1つ目の AZ に、スタンバイを2つ目の AZ に置く。"
+
+[[rule]]
+id = "multi-az-standby-serves-no-reads"
+kind = "constraint"
+source = "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Concepts.MultiAZSingleStandby.html"
+reason_en = "In a Multi-AZ DB instance deployment, Amazon RDS provisions and maintains a synchronous standby replica in a different Availability Zone, and a standby replica can't be used to serve read traffic. archwire joins the lines to and from other parts to the primary only, and draws a line for the synchronous replication from the primary to the standby."
+reason_ja = "マルチ AZ の DB インスタンス配置では、Amazon RDS が別のアベイラビリティゾーンに同期スタンバイレプリカを用意して維持する。スタンバイレプリカは読み取りのトラフィックを受けるのに使えない。archwire は、ほかの部品との線をプライマリにだけつなぎ、プライマリからスタンバイへ同期レプリケーションの線を引く。"
