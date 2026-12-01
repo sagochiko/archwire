@@ -641,7 +641,6 @@ to = "eventbridge"
 rel = "main"
 label = "events"
 
-
 [[link]]
 from = "config"
 to = "s3"
