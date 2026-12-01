@@ -135,6 +135,20 @@ pub struct Service {
     /// The reason a part of this service gets when its traffic leaves the VPC through a NAT gateway.
     #[serde(default)]
     pub nat_rule: Option<String>,
+    /// The group, a key of the `[[group]]` entries, whose frame holds the parts of this service
+    /// when the diagram has a VPC.
+    #[serde(default)]
+    pub group: Option<String>,
+}
+
+/// Parts drawn together in one frame inside the Region when the diagram has a VPC: the frame's
+/// name (a key of labels.toml) and the rule that gives the frame its reason.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Group {
+    pub key: String,
+    pub label: String,
+    pub rule: String,
 }
 
 /// Rule ids: why a VPC is drawn, why it has its zones, and why it has the default number of them.
@@ -212,6 +226,8 @@ pub struct Rule {
 struct ServicesFile {
     #[serde(default)]
     service: Vec<Service>,
+    #[serde(default)]
+    group: Vec<Group>,
 }
 
 #[derive(Deserialize)]
@@ -294,6 +310,7 @@ pub struct Rules {
     labels: BTreeMap<String, LabelRaw>,
     links: Vec<LinkRule>,
     derived_links: Vec<DerivedLink>,
+    groups: Vec<Group>,
 }
 
 fn problem(code: &str, at: &str, message: String) -> Problem {
@@ -315,11 +332,11 @@ impl Rules {
     pub fn load(services: &str, rules: &str, labels: &str, links: &str) -> Result<Rules, Vec<Problem>> {
         let mut problems = Vec::new();
 
-        let services = match toml::from_str::<ServicesFile>(services) {
-            Ok(f) => f.service,
+        let (services, groups) = match toml::from_str::<ServicesFile>(services) {
+            Ok(f) => (f.service, f.group),
             Err(e) => {
                 problems.push(problem("SERVICES_PARSE", "services.toml", e.to_string()));
-                Vec::new()
+                (Vec::new(), Vec::new())
             }
         };
         let labels = match toml::from_str::<BTreeMap<String, LabelRaw>>(labels) {
@@ -392,6 +409,26 @@ impl Rules {
             if !in_vpc && s.vpc_reasons.is_some() {
                 problems.push(problem("SERVICE_VPC_REASONS_OUTSIDE_VPC", &s.key, "only a VPC service may have `vpc_reasons`".into()));
             }
+            if let Some(g) = &s.group {
+                if !groups.iter().any(|x| &x.key == g) {
+                    problems.push(problem("SERVICE_UNKNOWN_GROUP", &s.key, format!("group `{g}` is not a `[[group]]` in services.toml")));
+                }
+                if s.scope != Scope::Regional {
+                    problems.push(problem("SERVICE_GROUP_OUTSIDE_REGION", &s.key, "only a regional service may have `group`".into()));
+                }
+            }
+        }
+        // A group names its frame and the reason the frame is drawn.
+        for (k, g) in groups.iter().enumerate() {
+            if groups[..k].iter().any(|x| x.key == g.key) {
+                problems.push(problem("GROUP_DUPLICATE", &g.key, "duplicate group key".into()));
+            }
+            if !labels.contains_key(&g.label) {
+                problems.push(problem("GROUP_UNKNOWN_LABEL", &g.key, format!("label `{}` is not in labels.toml", g.label)));
+            }
+            if !rule_map.contains_key(&g.rule) {
+                problems.push(problem("GROUP_UNKNOWN_RULE", &g.key, format!("rule `{}` is not in rules.toml", g.rule)));
+            }
         }
         // Inference finds the part it adds by its role, so a role names one service.
         let mut roles: Vec<(DerivedRole, &str)> = Vec::new();
@@ -420,7 +457,18 @@ impl Rules {
         if !problems.is_empty() {
             return Err(problems);
         }
-        Ok(Rules { version, services: service_map, rules: rule_map, labels, links: link_list, derived_links })
+        Ok(Rules { version, services: service_map, rules: rule_map, labels, links: link_list, derived_links, groups })
+    }
+
+    /// The groups, in the order services.toml lists them.
+    pub fn groups(&self) -> &[Group] {
+        &self.groups
+    }
+
+    /// The group of a service, if it has one.
+    pub fn group_of(&self, service: &str) -> Option<&Group> {
+        let key = self.service(service)?.group.as_ref()?;
+        self.groups.iter().find(|g| &g.key == key)
     }
 
     pub fn service(&self, key: &str) -> Option<&Service> {
@@ -923,6 +971,32 @@ mod tests {
     }
 
     // Breaks when a VPC part without a subnet tier is loaded, or a gateway is made to need one.
+    // Fails if a group or a service's group naming something the data does not have, a repeated
+    // group, or a group on a service outside the Region, loads.
+    #[test]
+    fn groups_are_checked_at_load() {
+        let [services, rules, labels, links] = builtin_files();
+        let group = "[[group]]\nkey = \"cicd\"\nlabel = \"group_cicd\"\nrule = \"cicd-parts-in-one-frame\"\n";
+        assert!(services.contains(group));
+        let cases = [
+            (services.replacen("group = \"cicd\"", "group = \"cd\"", 1), "SERVICE_UNKNOWN_GROUP", "codepipeline"),
+            (services.replacen("label = \"group_cicd\"", "label = \"group_cd\"", 1), "GROUP_UNKNOWN_LABEL", "cicd"),
+            (services.replacen("rule = \"cicd-parts-in-one-frame\"", "rule = \"cicd-frame\"", 1), "GROUP_UNKNOWN_RULE", "cicd"),
+            (format!("{services}\n{group}"), "GROUP_DUPLICATE", "cicd"),
+            (services.replacen("label = \"Amazon CloudFront\"\n", "label = \"Amazon CloudFront\"\ngroup = \"cicd\"\n", 1), "SERVICE_GROUP_OUTSIDE_REGION", "cloudfront"),
+        ];
+        for (broken, code, at) in cases {
+            assert_ne!(broken, services, "{code}");
+            let e = Rules::load(&broken, rules, labels, links).err().unwrap_or_else(|| panic!("{code} loaded"));
+            assert_eq!((e[0].code.as_str(), e[0].at.as_deref()), (code, Some(at)), "{e:?}");
+        }
+        let r = Rules::builtin();
+        let grouped: Vec<&str> = r.services().filter(|s| s.group.is_some()).map(|s| s.key.as_str()).collect();
+        assert_eq!(grouped, ["codebuild", "codedeploy", "codepipeline", "ecr"]);
+        assert_eq!(r.group_of("ecr").map(|g| (g.label.as_str(), g.rule.as_str())), Some(("group_cicd", "cicd-parts-in-one-frame")));
+        assert!(r.group_of("ecs").is_none());
+    }
+
     #[test]
     fn a_vpc_service_outside_a_gateway_must_name_its_subnet() {
         let [services, rules, labels, links] = builtin_files();
