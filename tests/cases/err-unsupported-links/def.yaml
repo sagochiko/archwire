@@ -1,7 +1,6 @@
 flows:
   - user -> cloudfront -> alb -> ecs -> aurora
   - user -> apigateway(http) -> lambda -> dynamodb
-  - alb -> lambda
   - ecs -> alb
   - user -> route53
   - apigateway -> ecs

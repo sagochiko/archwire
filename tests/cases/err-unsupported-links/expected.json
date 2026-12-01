@@ -1,7 +1,7 @@
 {
   "versions": {
     "archwire": "0.1.1",
-    "rules": "2026.11.17"
+    "rules": "2026.11.18"
   },
   "derived": [],
   "holes": [],
@@ -9,14 +9,6 @@
     {
       "code": "UNSUPPORTED",
       "at": "flows[2]",
-      "got": "alb -> lambda",
-      "allowed": [],
-      "rule": null,
-      "message": "`alb -> lambda` is not a supported connection"
-    },
-    {
-      "code": "UNSUPPORTED",
-      "at": "flows[3]",
       "got": "ecs -> alb",
       "allowed": [],
       "rule": null,
@@ -24,7 +16,7 @@
     },
     {
       "code": "UNSUPPORTED",
-      "at": "flows[4]",
+      "at": "flows[3]",
       "got": "user -> route53",
       "allowed": [],
       "rule": null,
@@ -32,7 +24,7 @@
     },
     {
       "code": "UNSUPPORTED",
-      "at": "flows[5]",
+      "at": "flows[4]",
       "got": "apigateway -> ecs",
       "allowed": [],
       "rule": null,
