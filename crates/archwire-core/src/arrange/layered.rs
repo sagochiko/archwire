@@ -623,9 +623,18 @@ fn entered_parts(model: &Model) -> Vec<usize> {
     out
 }
 
-/// A Region part whose every line comes from or goes to a part inside the VPC.
+/// A Region part whose every line comes from or goes to a part inside the VPC, and that sends no
+/// main line into the VPC. Such a part sits right of the VPC, level with a row inside it; a part
+/// that starts a main flow into the VPC, such as a starting point sending to a function attached
+/// to it, comes before the VPC along the main axis instead, as API Gateway does.
 pub(super) fn only_inside(model: &Model, i: usize) -> bool {
     let id = &model.nodes[i].id;
+    let sends_in = model.edges.iter().any(|e| {
+        e.rel == Rel::Main && &e.from == id && model.nodes.iter().position(|n| n.id == e.to).is_some_and(|j| inside(model, j))
+    });
+    if sends_in {
+        return false;
+    }
     let others: Vec<usize> = model
         .edges
         .iter()
