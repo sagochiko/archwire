@@ -1,0 +1,7 @@
+flows:
+  - config -> s3
+  - config -> sns
+  - cloudtrail -> s3
+  - cloudtrail -> eventbridge -> lambda
+set:
+  lang: en

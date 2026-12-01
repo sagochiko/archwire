@@ -1,0 +1,6 @@
+flows:
+  - user -> cloudfront -> alb -> ecs -> aurora
+  - user -> apigateway(http) -> stepfunctions -> lambda -> aurora
+  - stepfunctions -> sqs
+set:
+  lang: ja

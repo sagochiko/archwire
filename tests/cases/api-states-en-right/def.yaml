@@ -1,0 +1,7 @@
+flows:
+  - user -> apigateway(rest) -> stepfunctions -> dynamodb
+  - stepfunctions -> sqs -> lambda
+  - stepfunctions -> sns
+set:
+  direction: right
+  lang: en

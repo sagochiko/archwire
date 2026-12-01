@@ -1,0 +1,6 @@
+flows:
+  - s3.uploads -> lambda.resize -> s3.thumbnails
+  - lambda.resize ~> cloudwatch
+  - kms -- s3.uploads
+set:
+  lang: en

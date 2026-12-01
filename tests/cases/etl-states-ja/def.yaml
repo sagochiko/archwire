@@ -1,0 +1,6 @@
+flows:
+  - s3 -> eventbridge -> stepfunctions -> lambda
+  - stepfunctions -> dynamodb
+  - stepfunctions -> sqs
+set:
+  lang: ja
