@@ -1,0 +1,8 @@
+flows:
+  - user -> alb -> ecs -> rds
+  - rds -> ecs
+  - rds -> ec2
+  - rds ~> s3
+  - rds -> cloudwatch
+  - rds -> secretsmanager
+  - kms -- rds

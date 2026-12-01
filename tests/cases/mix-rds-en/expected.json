@@ -1,0 +1,144 @@
+{
+  "versions": {
+    "archwire": "0.1.1",
+    "rules": "2026.12.01"
+  },
+  "derived": [
+    {
+      "target": "aws-cloud",
+      "added": true,
+      "kind": "default",
+      "rule": "resources-inside-aws-cloud-frame",
+      "reason": "AWS resources are drawn inside the AWS Cloud frame.",
+      "source": null
+    },
+    {
+      "target": "region",
+      "added": true,
+      "kind": "default",
+      "rule": "resources-inside-region-frame",
+      "reason": "AWS resources that belong to a Region are drawn inside that Region's frame.",
+      "source": null
+    },
+    {
+      "target": "region",
+      "added": true,
+      "kind": "default",
+      "rule": "default-region",
+      "reason": "No Region was given, so ap-northeast-1 (Tokyo) is used.",
+      "source": null
+    },
+    {
+      "target": "vpc",
+      "added": true,
+      "kind": "constraint",
+      "rule": "db-instance-in-vpc",
+      "reason": "An Amazon RDS DB instance is in a virtual private cloud (VPC), so a VPC is drawn.",
+      "source": "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_VPC.WorkingWithRDSInstanceinaVPC.html"
+    },
+    {
+      "target": "az",
+      "added": true,
+      "kind": "constraint",
+      "rule": "db-subnet-group-two-azs",
+      "reason": "A DB subnet group, the subnets designated for DB instances, must have at least one subnet in at least two Availability Zones in the AWS Region. archwire draws at least two Availability Zones.",
+      "source": "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_VPC.WorkingWithRDSInstanceinaVPC.html"
+    },
+    {
+      "target": "az",
+      "added": true,
+      "kind": "default",
+      "rule": "default-two-azs-for-database",
+      "reason": "No number of Availability Zones was given, so two are used.",
+      "source": null
+    },
+    {
+      "target": "subnet",
+      "added": true,
+      "kind": "default",
+      "rule": "private-subnet-per-az",
+      "reason": "archwire gives each Availability Zone one private subnet; no part here is placed in a public subnet.",
+      "source": null
+    },
+    {
+      "target": "apigateway",
+      "added": false,
+      "kind": "default",
+      "rule": "regional-service-outside-vpc",
+      "reason": "Regional services that are not placed in a VPC subnet are drawn inside the Region frame and outside the VPC frame.",
+      "source": null
+    },
+    {
+      "target": "lambda",
+      "added": false,
+      "kind": "constraint",
+      "rule": "function-attaches-to-resource-vpc",
+      "reason": "A Lambda function can be given access to resources in an Amazon VPC by attaching it to the VPC through the private subnets that contain the resources. archwire draws a function that connects to a part in a VPC in that VPC's private subnets.",
+      "source": "https://docs.aws.amazon.com/lambda/latest/dg/configuration-vpc.html"
+    },
+    {
+      "target": "lambda",
+      "added": false,
+      "kind": "default",
+      "rule": "attached-function-per-az",
+      "reason": "Every Lambda function runs inside a VPC that Lambda owns and manages; attaching a function to a VPC gives it a network interface that Lambda creates for the chosen subnet and security group combination. archwire draws the attached function once in the private subnet of each Availability Zone.",
+      "source": "https://docs.aws.amazon.com/lambda/latest/dg/configuration-vpc.html"
+    },
+    {
+      "target": "rds",
+      "added": false,
+      "kind": "default",
+      "rule": "db-instance-in-private",
+      "reason": "No subnet was given, so the DB instance is placed in private subnets so it is not reachable from the internet.",
+      "source": null
+    },
+    {
+      "target": "rds",
+      "added": false,
+      "kind": "default",
+      "rule": "multi-az-db-instance-by-default",
+      "reason": "No deployment was given, so a Multi-AZ DB instance deployment is drawn: the primary DB instance in the first Availability Zone and its standby in the second.",
+      "source": null
+    },
+    {
+      "target": "rds",
+      "added": false,
+      "kind": "constraint",
+      "rule": "multi-az-standby-serves-no-reads",
+      "reason": "In a Multi-AZ DB instance deployment, Amazon RDS provisions and maintains a synchronous standby replica in a different Availability Zone, and a standby replica can't be used to serve read traffic. archwire joins the lines to and from other parts to the primary only, and draws a line for the synchronous replication from the primary to the standby.",
+      "source": "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Concepts.MultiAZSingleStandby.html"
+    },
+    {
+      "target": "s3",
+      "added": false,
+      "kind": "default",
+      "rule": "regional-service-outside-vpc",
+      "reason": "Regional services that are not placed in a VPC subnet are drawn inside the Region frame and outside the VPC frame.",
+      "source": null
+    },
+    {
+      "target": "cloudwatch",
+      "added": false,
+      "kind": "default",
+      "rule": "regional-service-outside-vpc",
+      "reason": "Regional services that are not placed in a VPC subnet are drawn inside the Region frame and outside the VPC frame.",
+      "source": null
+    }
+  ],
+  "holes": [
+    {
+      "hole": "route.lambda.s3",
+      "at": "flows[1]",
+      "need": "Route from lambda to s3",
+      "choices": [
+        "endpoint",
+        "nat"
+      ]
+    }
+  ],
+  "errors": [],
+  "warnings": [],
+  "notes": [
+    "Auxiliary flows (~>) are drawn as lines only; their network route is not handled."
+  ]
+}

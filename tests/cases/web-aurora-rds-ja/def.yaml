@@ -1,0 +1,6 @@
+flows:
+  - user -> cloudfront -> alb -> ecs.web -> aurora.web
+  - alb -> ec2.admin -> rds.admin
+  - cloudfront -> s3
+set:
+  lang: ja

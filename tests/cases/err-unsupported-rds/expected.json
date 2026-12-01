@@ -1,0 +1,60 @@
+{
+  "versions": {
+    "archwire": "0.1.1",
+    "rules": "2026.12.01"
+  },
+  "derived": [],
+  "holes": [],
+  "errors": [
+    {
+      "code": "UNSUPPORTED",
+      "at": "flows[1]",
+      "got": "rds -> ecs",
+      "allowed": [],
+      "rule": null,
+      "message": "`rds -> ecs` is not a supported connection"
+    },
+    {
+      "code": "UNSUPPORTED",
+      "at": "flows[2]",
+      "got": "rds -> ec2",
+      "allowed": [],
+      "rule": null,
+      "message": "`rds -> ec2` is not a supported connection"
+    },
+    {
+      "code": "UNSUPPORTED",
+      "at": "flows[3]",
+      "got": "rds ~> s3",
+      "allowed": [],
+      "rule": null,
+      "message": "`rds ~> s3` is not a supported connection"
+    },
+    {
+      "code": "UNSUPPORTED",
+      "at": "flows[4]",
+      "got": "rds -> cloudwatch",
+      "allowed": [],
+      "rule": null,
+      "message": "`rds -> cloudwatch` is not a supported connection"
+    },
+    {
+      "code": "UNSUPPORTED",
+      "at": "flows[5]",
+      "got": "rds -> secretsmanager",
+      "allowed": [],
+      "rule": null,
+      "message": "`rds -> secretsmanager` is not a supported connection"
+    },
+    {
+      "code": "UNSUPPORTED",
+      "at": "flows[6]",
+      "got": "kms -- rds",
+      "allowed": [],
+      "rule": null,
+      "message": "`kms -- rds` is not a supported connection"
+    }
+  ],
+  "warnings": [],
+  "notes": []
+}

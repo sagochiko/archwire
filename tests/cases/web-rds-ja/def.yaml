@@ -1,0 +1,7 @@
+flows:
+  - user -> cloudfront -> alb -> ecs(fargate) -> rds
+  - cloudfront -> s3
+  - ecs -> internet
+  - ecs ~> cloudwatch
+set:
+  lang: ja

@@ -1,0 +1,5 @@
+flows:
+  - user -> cloudfront -> alb -> ecs(fargate) -> rds(postgresql)
+  - cloudfront -> s3
+  - ecs ~> cloudwatch
+  - rds ~> cloudwatch
