@@ -152,11 +152,11 @@ fn the_frame_carries_its_reason() {
 #[test]
 fn pipeline_shapes_not_drawn_stop() {
     for src in [
-        "flows:\n  - codepipeline -> lambda -> dynamodb\n",
+        "flows:\n  - codepipeline -> codedeploy -> s3\n",
         "flows:\n  - codepipeline -> codebuild -> ecr -> ecs\n",
         "flows:\n  - user -> alb -> ecs\n  - codepipeline -> codebuild -> ecs\n",
         "flows:\n  - user -> apigateway(http) -> lambda\n  - lambda -> ecr\n  - codepipeline -> codebuild -> ecr\n",
-        "flows:\n  - ec2 -> rds\n  - codepipeline -> ec2\n",
+        "flows:\n  - ec2 -> rds\n  - codebuild -> ec2\n",
         "flows:\n  - codecommit -> codepipeline\n",
     ] {
         let out = crate::compile(src);
@@ -172,6 +172,9 @@ fn pipeline_shapes_not_drawn_stop() {
 #[test]
 fn pipelines_beside_the_usual_shapes_draw_cleanly() {
     let shapes = [
+        "  - user -> alb -> ec2 -> rds\n  - codepipeline -> ec2\n",
+        "  - user -> apigateway(http) -> lambda.f -> aurora\n  - codepipeline -> lambda.f\n",
+        "  - user -> cloudfront -> alb -> ecs -> aurora\n  - user -> apigateway(http) -> lambda.api -> dynamodb\n  - codepipeline -> lambda.api\n  - codepipeline -> ecs\n",
         "  - user -> cloudfront -> alb -> ecs -> aurora\n  - codepipeline -> codebuild -> ecr\n  - codepipeline -> ecs\n  - ecs -> ecr\n  - ecs ~> cloudwatch\n",
         "  - user -> alb -> ec2 -> rds\n  - s3.source -> codepipeline -> codedeploy -> ec2\n  - ec2 -> secretsmanager\n",
         "  - user -> apigateway(http) -> lambda.f -> aurora\n  - codepipeline -> codedeploy -> lambda.f\n",
@@ -255,5 +258,36 @@ fn the_check_wants_lines_to_the_vpc_to_reach_round_to_the_frame() {
         c.through.gate.0 = vpc.x;
         let got = whats(&super::check::check(&m, &r, &left));
         assert!(got.iter().any(|w| w.contains("without running round the VPC to its group")), "{axis:?}: {got:?}");
+    }
+}
+
+// Fails if CodePipeline's own deploy actions to a function and to EC2 instances stop, if a
+// function CodePipeline deploys to is moved into or out of the VPC by that line (it is in the VPC
+// only when it reaches Aurora or RDS), or if the lines into the VPC do not cross its right side.
+#[test]
+fn codepipeline_deploys_straight_to_functions_and_instances() {
+    let r = Rules::builtin();
+    let cases = [
+        ("flows:\n  - user -> apigateway(http) -> lambda -> dynamodb\n  - codepipeline -> codebuild\n  - codepipeline -> lambda\n", "lambda", false),
+        ("flows:\n  - user -> apigateway(http) -> lambda -> aurora\n  - codepipeline -> lambda\n", "lambda-1a", true),
+        ("flows:\n  - user -> alb -> ec2 -> rds\n  - s3.source -> codepipeline -> ec2\n", "ec2-1a", true),
+    ];
+    for (src, target, in_vpc) in cases {
+        for axis in [Axis::Down, Axis::Right] {
+            let (m, d) = crate::inference::infer(&crate::def::parse(src).unwrap(), &r);
+            let m = m.unwrap_or_else(|| panic!("{src}{:?}", d.errors));
+            let node = m.nodes.iter().find(|n| n.id == target).unwrap_or_else(|| panic!("no {target}\n{src}"));
+            assert_eq!(matches!(node.area, crate::model::Area::Subnet(_)), in_vpc, "{src}");
+            let p = super::arrange(&m, &r, axis).unwrap_or_else(|e| panic!("{axis:?}: {e:?}\n{src}"));
+            for c in p.crossings.iter().filter(|c| m.edges[c.edge].from == "codepipeline") {
+                let vpc = p.layout.rect("vpc");
+                assert_eq!(c.through.gate.0, vpc.x + vpc.w, "{axis:?}\n{src}");
+            }
+            let way = if axis == Axis::Down { "down" } else { "right" };
+            let out = crate::compile(&format!("{src}set:\n  direction: {way}\n"));
+            assert_eq!(out.diagnostics.exit_code(), 0, "{src}{:?}", out.diagnostics.errors);
+            let broken: Vec<&String> = out.diagnostics.notes.iter().filter(|n| n.contains("edge-")).collect();
+            assert!(broken.is_empty(), "{axis:?}: {broken:?}\n{src}");
+        }
     }
 }
