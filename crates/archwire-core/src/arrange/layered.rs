@@ -890,7 +890,32 @@ fn lay_region(model: &Model, rules: &Rules, axis: Axis, piece: Option<&Piece>) -
             let beside = group_beside(model, rules, axis, &g.members);
             let Some(frame) = group_rect(&at(&spots), &rules.text(&group_label(rules, &g.key), model.lang), beside) else { continue };
             let (fu, fv) = uv(axis, (frame.x, frame.y));
-            let (du, dv) = ((frame_main - fu).max(0), (need - fv).max(0));
+            let du = (frame_main - fu).max(0);
+            // Past the parts outside the group level with the frame along the main axis that it
+            // would reach across, such as a function moved toward the middle of its targets: the
+            // group's parts come last in their ranks, so nothing outside it is left behind.
+            let (lo, hi) = (fu + du, fu + du + uv(axis, (frame.w, frame.h)).0);
+            let width = uv(axis, (frame.w, frame.h)).1;
+            let level: Vec<(i32, i32)> = spots
+                .iter()
+                .filter(|s| !g.members.contains(&s.0))
+                .filter(|&&(i, cu, _)| {
+                    let m = uv(axis, spans(&named(i))).0;
+                    cu + m.0 < hi && lo < cu + m.1
+                })
+                .map(|&(i, _, cv)| {
+                    let a = uv(axis, spans(&named(i))).1;
+                    (cv + a.0, cv + a.1)
+                })
+                .collect();
+            let mut start = need.max(fv);
+            for _ in 0..=level.len() {
+                match level.iter().filter(|&&(a, b)| a < start + width && start < b + FRAME_ROOM).map(|&(_, b)| b + FRAME_ROOM).max() {
+                    Some(b) if b > start => start = b,
+                    _ => break,
+                }
+            }
+            let dv = start - fv;
             for s in spots.iter_mut().filter(|s| g.members.contains(&s.0)) {
                 (s.1, s.2) = (s.1 + du, s.2 + dv);
             }
