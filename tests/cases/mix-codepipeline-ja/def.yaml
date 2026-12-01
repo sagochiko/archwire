@@ -1,0 +1,7 @@
+flows:
+  - user -> apigateway(http) -> lambda.api -> dynamodb
+  - user -> alb -> ec2 -> rds
+  - s3.source -> codepipeline -> lambda.api
+  - codepipeline -> ec2
+set:
+  lang: ja

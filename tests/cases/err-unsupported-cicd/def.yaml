@@ -2,7 +2,7 @@ flows:
   - user -> alb -> ecs -> aurora
   - user -> apigateway(http) -> lambda -> dynamodb
   - codepipeline -> codebuild -> ecr
-  - codepipeline -> lambda
+  - codedeploy -> s3
   - ecr -> ecs
   - codebuild -> ecs
   - lambda -> ecr

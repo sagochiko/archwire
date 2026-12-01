@@ -1,7 +1,7 @@
 {
   "versions": {
     "archwire": "0.1.1",
-    "rules": "2026.12.02"
+    "rules": "2026.12.03"
   },
   "derived": [],
   "holes": [],
@@ -9,10 +9,10 @@
     {
       "code": "UNSUPPORTED",
       "at": "flows[3]",
-      "got": "codepipeline -> lambda",
+      "got": "codedeploy -> s3",
       "allowed": [],
       "rule": null,
-      "message": "`codepipeline -> lambda` is not a supported connection"
+      "message": "`codedeploy -> s3` is not a supported connection"
     },
     {
       "code": "UNSUPPORTED",
