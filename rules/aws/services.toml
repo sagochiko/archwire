@@ -156,6 +156,7 @@ icon = "service"
 shape = "s3"
 color = "#7AA116"
 label = "Amazon S3"
+origin = true
 
 [[service]]
 key = "cloudwatch"

@@ -160,6 +160,14 @@ ja = "暗号化キー"
 en = "Get secrets"
 ja = "シークレットの取得"
 
+[start_execution]
+en = "Start execution"
+ja = "実行の開始"
+
+[configuration_history]
+en = "Configuration history"
+ja = "設定の履歴"
+
 [alias_record]
 en = "Alias record"
 ja = "エイリアスレコード"

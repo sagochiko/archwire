@@ -610,3 +610,34 @@ from = "lambda"
 to = "secretsmanager"
 rel = "main"
 label = "get_secrets"
+
+[[link]]
+from = "stepfunctions"
+to = "dynamodb"
+rel = "main"
+label = "read_write"
+
+[[link]]
+from = "stepfunctions"
+to = "sqs"
+rel = "main"
+label = "send_messages"
+
+[[link]]
+from = "apigateway"
+to = "stepfunctions"
+rel = "main"
+label = "start_execution"
+
+[[link]]
+from = "s3"
+to = "eventbridge"
+rel = "main"
+label = "events"
+
+
+[[link]]
+from = "config"
+to = "s3"
+rel = "main"
+label = "configuration_history"
