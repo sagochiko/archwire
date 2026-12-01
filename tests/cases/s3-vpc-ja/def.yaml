@@ -1,0 +1,4 @@
+flows:
+  - s3 -> lambda -> aurora
+set:
+  lang: ja

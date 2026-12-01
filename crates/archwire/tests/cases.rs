@@ -122,7 +122,7 @@ fn case_list_matches_the_cases_folder() {
             "edge-waf-en", "endpoint-3az-en", "endpoint-3az-ja", "endpoint-ja", "endpoint-ja-right", "err-unknown-service", "err-unsupported",
             "err-unsupported-aurora", "err-unsupported-links", "err-unsupported-secrets", "etl-states-ja",
             "hole-apigateway", "hole-s3", "mix-beside-ja", "mix-logs-ja", "mix-min-en", "mix-nat-ja", "mix-queue-ja", "mix-shared-nat-en",
-            "mix-vpc-ja", "mix-vpc-ja-right", "mix-web-ja", "mix-web-ja-right", "s3-event-en", "s3-fanout-en-right", "s3-origin-en", "security-lake-en",
+            "mix-vpc-ja", "mix-vpc-ja-right", "mix-web-ja", "mix-web-ja-right", "s3-event-en", "s3-fanout-en-right", "s3-origin-en", "s3-vpc-ja", "security-lake-en",
             "signin-api-ja",
             "trail-athena-ja", "user-lines-api-ja", "user-lines-ja", "user-lines-web-ja", "web-2az-en", "web-2az-ja", "web-2az-ja-right",
             "web-3az-en", "web-3az-en-right", "web-3az-ja", "web-alb-attach-en", "web-alb-lambda-en", "web-attach-en", "web-detect-ja", "web-ec2-ja",
