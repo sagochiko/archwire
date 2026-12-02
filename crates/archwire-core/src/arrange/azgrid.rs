@@ -659,6 +659,12 @@ impl<'a> Grid<'a> {
                             r.kind = Kind::Track;
                             r.band = Some(Band::Fan);
                         }
+                        // A part of the same row standing between the part and its zone's NAT
+                        // gateway would be under the line along the row: the line rises to a
+                        // track of the band above the private tier instead, as from another zone.
+                        (Place::Private, Place::Public) if self.az(f) == self.az(t) && self.row_part_under(a, f, t) => {
+                            (r.kind, r.exit, r.entry, r.band) = (Kind::Track, Side::Top, Side::Bottom, Some(Band::Fan));
+                        }
                         (Place::Private, Place::Public) if self.az(f) == self.az(t) => {
                             (r.kind, r.exit, r.entry) = (Kind::NatIn, side_to(f, t).0, Side::Bottom);
                         }
@@ -831,6 +837,16 @@ impl<'a> Grid<'a> {
         self.groups.iter().filter(|o| o.place == Place::Private && o.row == g.row).flat_map(|o| o.nodes.iter().map(move |&j| (j, o.col))).any(|(j, c)| {
             let z = self.az(j);
             (z == lo && c > g.col) || (z == hi && c < g.col)
+        })
+    }
+
+    /// Whether a part of the row of `f`, in its zone, stands across between the middle of `f`
+    /// and the middle of `t`: a line along the row from `f` to below `t` would pass over it.
+    fn row_part_under(&self, a: &Across, f: usize, t: usize) -> bool {
+        let (g, z) = (self.group(f), self.az(f));
+        let (lo, hi) = (self.cx(a, f).min(self.cx(a, t)), self.cx(a, f).max(self.cx(a, t)));
+        self.groups.iter().filter(|o| o.place == Place::Private && o.row == g.row).any(|o| {
+            o.nodes.iter().any(|&j| j != f && self.az(j) == z && self.cx(a, j) + o.half > lo && self.cx(a, j) - o.half < hi)
         })
     }
 
