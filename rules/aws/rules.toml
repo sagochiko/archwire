@@ -291,8 +291,8 @@ reason_ja = "Amazon EKS のクラスターに指定するサブネットは、�
 id = "eks-workload-in-private"
 kind = "default"
 source = "https://docs.aws.amazon.com/eks/latest/userguide/network-reqs.html"
-reason_en = "The subnets of an Amazon EKS cluster can be public or private, and AWS recommends private subnets where possible. No subnet was given, so archwire places EKS in private subnets and draws it once in the private subnet of each Availability Zone, to show where the workloads run; this is not the unit of a node group."
-reason_ja = "Amazon EKS のクラスターのサブネットはパブリックでもプライベートでもよく、AWS はできればプライベートサブネットを指定するよう勧めている。サブネットの指定が無いので、archwire は EKS をプライベートサブネットに置き、ワークロードの動く場所として、各アベイラビリティゾーンのプライベートサブネットに1つずつ描く。これはノードグループの単位ではない。"
+reason_en = "AWS recommends deploying the nodes of an Amazon EKS cluster to private subnets if possible. No subnet was given, so archwire draws EKS in private subnets, once in the private subnet of each Availability Zone, to show where the workloads run; this is not the unit of a node group."
+reason_ja = "AWS は、Amazon EKS のクラスターのノードを、できればプライベートサブネットに置くよう勧めている。サブネットの指定が無いので、archwire は EKS をプライベートサブネットに描き、ワークロードの動く場所として、各アベイラビリティゾーンのプライベートサブネットに1つずつ描く。これはノードグループの単位ではない。"
 
 [[rule]]
 id = "default-two-azs-for-cluster"
