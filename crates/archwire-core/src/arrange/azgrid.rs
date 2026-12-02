@@ -841,7 +841,9 @@ impl<'a> Grid<'a> {
     }
 
     /// Whether a part of the row of `f`, in its zone, stands across between the middle of `f`
-    /// and the middle of `t`: a line along the row from `f` to below `t` would pass over it.
+    /// and the middle of `t`: a line along the row from `f` to below `t` would pass over it. A
+    /// part that has a line to `t` itself does not count: its line rises into the bottom of `t`
+    /// right there, and a line coming down beside it would leave no room for their labels.
     fn row_part_under(&self, a: &Across, f: usize, t: usize) -> bool {
         let (g, z) = (self.group(f), self.az(f));
         let (lo, hi) = (self.cx(a, f).min(self.cx(a, t)), self.cx(a, f).max(self.cx(a, t)));
