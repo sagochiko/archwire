@@ -1665,6 +1665,276 @@ mod tests {
         }
     }
 
+    // Fails if EKS does not accept exactly the pairs ECS accepts, with the same relation, label,
+    // roles and placement fields, apart from CodeDeploy, which deploys to ECS and not to EKS.
+    #[test]
+    fn eks_accepts_the_pairs_of_ecs() {
+        let r = Rules::builtin();
+        let as_eks = |l: &crate::rules::LinkRule| format!("{l:?}").replace("\"ecs\"", "\"eks\"");
+        let mut want: Vec<String> = r.links().iter().filter(|l| (l.from == "ecs" || l.to == "ecs") && l.from != "codedeploy").map(as_eks).collect();
+        let mut got: Vec<String> = r.links().iter().filter(|l| l.from == "eks" || l.to == "eks").map(|l| format!("{l:?}")).collect();
+        want.sort();
+        got.sort();
+        assert_eq!(got, want);
+        assert!(got.len() > 10, "{got:?}");
+        assert!(r.link("codedeploy", "ecs", Main).is_some());
+        assert!(r.link("codedeploy", "eks", Main).is_none());
+        assert_eq!(r.link("codepipeline", "eks", Main).map(|l| l.label.as_str()), Some("deploy"));
+    }
+
+    // Fails if EKS is not drawn once in the private subnet of each zone with the EKS icon and its
+    // name, if a kind changes more than the name, or if its parts and the VPC lose their reasons.
+    #[test]
+    fn eks_is_drawn_per_zone_in_private_subnets_with_its_reasons() {
+        use crate::diag::DerivedKind;
+        for (written, name) in [("eks", "Amazon EKS"), ("eks(fargate)", "Amazon EKS (Fargate)")] {
+            let src = format!("flows:\n  - user -> alb -> {written} -> aurora\n");
+            let (m, d) = passes(&src);
+            let copies: Vec<_> = m.nodes.iter().filter(|n| n.part == "eks").map(|n| (n.id.as_str(), n.area)).collect();
+            assert_eq!(copies, [("eks-1a", PRIVATE), ("eks-1c", PRIVATE)], "{src}");
+            assert_eq!(rules_of(&d, "eks"), ["eks-workload-in-private"], "{src}");
+            assert_eq!(rules_of(&d, "vpc"), ["load-balancer-in-vpc", "aurora-cluster-in-vpc", "eks-cluster-in-vpc"], "{src}");
+            assert_eq!(rules_of(&d, "az"), ["alb-spans-two-azs", "aurora-subnet-group-two-azs", "eks-subnets-two-azs", "default-two-azs"], "{src}");
+            let x = crate::compile(&src).drawio.unwrap_or_else(|| panic!("{src}: no diagram"));
+            assert!(x.contains("resIcon=mxgraph.aws4.eks;") && !x.contains("resIcon=mxgraph.aws4.fargate"), "{src}");
+            assert!(x.contains(&format!("value=\"{name}\"")), "{src}: no {name}");
+        }
+        let ja = crate::compile("flows:\n  - user -> alb -> eks(fargate)\nset:\n  lang: ja\n").drawio.unwrap();
+        assert!(ja.contains("value=\"Amazon EKS（Fargate）\""));
+        let (m, d) = passes("flows:\n  - codepipeline -> eks\n");
+        assert_eq!(m.nodes.iter().filter(|n| n.part == "eks").count(), 2);
+        assert_eq!(rules_of(&d, "vpc"), ["eks-cluster-in-vpc"]);
+        assert_eq!(rules_of(&d, "az"), ["eks-subnets-two-azs", "default-two-azs-for-cluster"]);
+        let (_, d) = passes("flows:\n  - codepipeline -> eks\nset:\n  azs: 3\n");
+        assert_eq!(rules_of(&d, "az"), ["eks-subnets-two-azs"]);
+        let r = Rules::builtin();
+        let url = "https://docs.aws.amazon.com/eks/latest/userguide/network-reqs.html";
+        for (id, kind) in [
+            ("eks-cluster-in-vpc", DerivedKind::Constraint),
+            ("eks-subnets-two-azs", DerivedKind::Constraint),
+            ("eks-workload-in-private", DerivedKind::Default),
+        ] {
+            assert_eq!((&r.rule(id).kind, r.rule(id).source.as_deref()), (&kind, Some(url)), "{id}");
+        }
+        assert_eq!(r.rule("default-two-azs-for-cluster").kind, DerivedKind::Default);
+    }
+
+    // Fails if a pair EKS accepts stops, leaves another hole than the route out of the VPC, or
+    // gives no diagram once the route is answered either way.
+    #[test]
+    fn every_eks_pair_is_drawn() {
+        let r = Rules::builtin();
+        let web = "flows:\n  - user -> alb -> eks\n";
+        let mut n = 0;
+        for l in r.links().iter().filter(|l| l.from == "eks" || l.to == "eks") {
+            let op = match l.rel {
+                Main => "->",
+                Aux => "~>",
+                Rel::Assoc => "--",
+            };
+            let line = format!("{} {op} {}", l.from, l.to);
+            let regional = l.from == "eks" && l.rel == Main && r.service(&l.to).unwrap().scope == crate::rules::Scope::Regional;
+            for answer in if regional { vec!["endpoint", "nat"] } else { vec![""] } {
+                let mut src = format!("{web}  - {line}\n");
+                if regional {
+                    let (_, d) = passes(&src);
+                    assert_eq!(hole_ids(&d), [format!("route.eks.{}", l.to).as_str()], "{src}");
+                    src.push_str(&format!("choose:\n  route.eks.{}: {answer}\n", l.to));
+                }
+                let out = crate::compile(&src);
+                assert_eq!(out.diagnostics.exit_code(), 0, "{src}: {:?} {:?}", out.diagnostics.errors, out.diagnostics.holes);
+                assert!(out.drawio.is_some(), "{src}");
+                n += 1;
+            }
+        }
+        assert!(n > 15, "{n}");
+    }
+
+    // Fails if a pair with EKS left out of the list is accepted.
+    #[test]
+    fn eks_pairs_outside_the_list_stop() {
+        for line in [
+            "codedeploy -> eks", "user -> eks", "cloudfront -> eks", "apigateway -> eks", "lambda -> eks", "sqs -> eks", "aurora -> eks", "eks -> ecs",
+            "ecs -> eks", "eks -> ec2", "eks -> lambda", "eks -- alb", "eks ~> ssm", "eks -> ssm", "ecr -> eks", "kms -- eks",
+        ] {
+            let (m, d) = run(&format!("flows:\n  - user -> alb -> eks\n  - {line}\n"));
+            assert!(m.is_none(), "{line}");
+            assert_eq!(first(&d), ("UNSUPPORTED", Some("flows[1]"), Some(line)), "{line}");
+        }
+    }
+
+    /// Checks one accepted pair: its label key in links.toml, the line in the model, and the label
+    /// drawn in English and Japanese.
+    fn pair_is_drawn(r: &Rules, (from, to, rel, key, flows, a_id, b_id): (&str, &str, Rel, &str, &str, &str, &str)) {
+        assert_eq!(r.link(from, to, rel).map(|l| l.label.as_str()), Some(key), "{from} {rel:?} {to}");
+        let (m, d) = run(flows);
+        assert!(d.errors.is_empty(), "{from} -> {to}: {:?}", d.errors);
+        let m = m.unwrap_or_else(|| panic!("{from} -> {to}: no model"));
+        let edge = m.edges.iter().find(|e| e.from == a_id && e.to == b_id).unwrap_or_else(|| panic!("{from} -> {to}: no edge {a_id} -> {b_id}"));
+        assert_eq!(edge.label, key, "{from} -> {to}");
+        for (lang, text) in [("en", r.text(key, Lang::En)), ("ja", r.text(key, Lang::Ja))] {
+            let src = match flows.find("choose:") {
+                Some(at) => format!("{}set:\n  lang: {lang}\n{}", &flows[..at], &flows[at..]),
+                None => format!("{flows}set:\n  lang: {lang}\n"),
+            };
+            let out = crate::compile(&src);
+            assert_eq!(out.diagnostics.exit_code(), 0, "{from} -> {to} {lang}: {:?} {:?}", out.diagnostics.errors, out.diagnostics.holes);
+            let drawio = out.drawio.unwrap_or_else(|| panic!("{from} -> {to} {lang}: no diagram"));
+            assert!(drawio.contains(&format!("value=\"{text}")), "{from} -> {to} {lang}: no label {text}");
+        }
+    }
+
+    // Fails if one of the pairs with the Glue crawler or job stops, gets another label, or is drawn
+    // without its label, if the two are drawn anywhere but in the Region outside the VPC, or with
+    // other icons, or if the Data Catalog changes.
+    #[test]
+    fn every_glue_pair_is_accepted_with_its_label() {
+        let r = Rules::builtin();
+        let (m, a) = (Main, Rel::Assoc);
+        let pairs = [
+            ("lambda", "gluecrawler", m, "start_crawler", "flows:\n  - s3 -> lambda -> gluecrawler\n", "lambda", "gluecrawler"),
+            ("gluecrawler", "s3", m, "crawl", "flows:\n  - eventbridge -> lambda -> gluecrawler -> s3\n", "gluecrawler", "s3"),
+            ("lambda", "gluejob", m, "start_job_run", "flows:\n  - s3 -> lambda -> gluejob\n", "lambda", "gluejob"),
+            ("gluejob", "s3", m, "read_write", "flows:\n  - eventbridge -> lambda -> gluejob -> s3\n", "gluejob", "s3"),
+            ("stepfunctions", "gluejob", m, "start_job_run", "flows:\n  - eventbridge -> stepfunctions -> gluejob -> s3\n", "stepfunctions", "gluejob"),
+            ("gluecrawler", "eventbridge", m, "state_changes", "flows:\n  - s3 -> lambda -> gluecrawler -> eventbridge\n", "gluecrawler", "eventbridge"),
+            ("gluejob", "eventbridge", m, "state_changes", "flows:\n  - s3 -> lambda -> gluejob -> eventbridge\n", "gluejob", "eventbridge"),
+            ("glue", "gluecrawler", a, "table_definitions", "flows:\n  - s3 -> lambda -> gluecrawler\n  - glue -- gluecrawler\n", "glue", "gluecrawler"),
+            ("glue", "gluejob", a, "table_definitions", "flows:\n  - s3 -> lambda -> gluejob\n  - glue -- gluejob\n", "glue", "gluejob"),
+        ];
+        for p in pairs {
+            pair_is_drawn(&r, p);
+        }
+        let text = |k: &str| (r.text(k, Lang::En), r.text(k, Lang::Ja));
+        assert_eq!(text("start_crawler"), ("Start crawler".into(), "クローラの開始".into()));
+        assert_eq!(text("start_job_run"), ("Start job run".into(), "ジョブの開始".into()));
+        assert_eq!(text("crawl"), ("Crawl".into(), "クロール".into()));
+        assert_eq!(text("state_changes"), ("State changes".into(), "状態の変化".into()));
+        let (m, d) = passes("flows:\n  - s3 -> lambda -> gluecrawler -> eventbridge -> lambda.etl -> gluejob -> s3.out\n  - glue -- gluecrawler\n  - glue -- gluejob\n");
+        for part in ["gluecrawler", "gluejob", "glue"] {
+            assert_eq!(node_of(&m, part), (Area::Region, None), "{part}");
+            assert_eq!(rules_of(&d, part), ["regional-service-outside-vpc"], "{part}");
+        }
+        let x = crate::compile("flows:\n  - s3 -> lambda -> gluecrawler -> eventbridge -> lambda.etl -> gluejob -> s3.out\n  - glue -- gluecrawler\n").drawio.unwrap();
+        assert!(x.contains("shape=mxgraph.aws4.glue_crawlers;"), "no crawler icon");
+        assert!(x.contains("value=\"AWS Glue crawler\"") && x.contains("value=\"AWS Glue ETL job\"") && x.contains("value=\"AWS Glue Data Catalog\""));
+        assert_eq!(r.service("glue").unwrap().shape, "glue");
+        assert_eq!((r.service("gluejob").unwrap().shape.as_str(), r.service("gluecrawler").unwrap().icon), ("glue", crate::rules::IconKind::Resource));
+        // A function attached to the VPC leaves a route to choose to start a job.
+        let src = "flows:\n  - user -> apigateway(http) -> lambda -> aurora\n  - lambda -> gluejob -> s3\n";
+        let (_, d) = passes(src);
+        assert_eq!(hole_ids(&d), ["route.lambda.gluejob"]);
+    }
+
+    // Fails if a pair with the Glue crawler or job left out of the list is accepted.
+    #[test]
+    fn glue_pairs_outside_the_list_stop() {
+        let r = Rules::builtin();
+        let base = "flows:\n  - s3 -> lambda -> gluejob\n";
+        for (line, from, to, rel) in [
+            ("eventbridge -> gluejob", "eventbridge", "gluejob", Main),
+            ("eventbridge -> gluecrawler", "eventbridge", "gluecrawler", Main),
+            ("gluejob -> rds", "gluejob", "rds", Main),
+            ("gluejob -> aurora", "gluejob", "aurora", Main),
+            ("gluecrawler -> glue", "gluecrawler", "glue", Main),
+            ("glue -> gluejob", "glue", "gluejob", Main),
+            ("gluejob -- glue", "gluejob", "glue", Rel::Assoc),
+            ("gluejob -> gluecrawler", "gluejob", "gluecrawler", Main),
+            ("s3 -> gluejob", "s3", "gluejob", Main),
+            ("user -> gluejob", "user", "gluejob", Main),
+            ("stepfunctions -> gluecrawler", "stepfunctions", "gluecrawler", Main),
+            ("gluejob -> lambda", "gluejob", "lambda", Main),
+            ("glue -- athena.x", "glue", "athena", Rel::Assoc),
+            ("gluejob ~> cloudwatch", "gluejob", "cloudwatch", Aux),
+            ("ecs -> gluejob", "ecs", "gluejob", Main),
+        ] {
+            if line != "glue -- athena.x" {
+                assert!(r.link(from, to, rel).is_none(), "links.toml accepts `{line}`");
+                let (m, d) = run(&format!("{base}  - {line}\n"));
+                assert!(m.is_none(), "{line}");
+                assert_eq!(first(&d), ("UNSUPPORTED", Some("flows[1]"), Some(line)), "{line}: {:?}", d.errors);
+            }
+        }
+    }
+
+    // Fails if one of the pairs with Data Firehose stops, gets another label, or is drawn without
+    // its label, if a sender inside the VPC leaves no route to choose, or if Firehose is drawn
+    // anywhere but in the Region outside the VPC.
+    #[test]
+    fn every_firehose_pair_is_accepted_with_its_label() {
+        let r = Rules::builtin();
+        let (m, x, a) = (Main, Aux, Rel::Assoc);
+        let pairs = [
+            ("ec2", "firehose", m, "put_records", "flows:\n  - ec2 -> firehose -> s3\nchoose:\n  route.ec2.firehose: endpoint\n", "ec2-1a", "firehose"),
+            ("ecs", "firehose", m, "put_records", "flows:\n  - user -> alb -> ecs -> firehose\nchoose:\n  route.ecs.firehose: nat\n", "ecs-1a", "firehose"),
+            ("eks", "firehose", m, "put_records", "flows:\n  - user -> alb -> eks -> firehose\nchoose:\n  route.eks.firehose: endpoint\n", "eks-1c", "firehose"),
+            ("lambda", "firehose", m, "put_records", "flows:\n  - eventbridge -> lambda -> firehose\n", "lambda", "firehose"),
+            ("cloudwatch", "firehose", m, "subscription_filter", "flows:\n  - cloudwatch -> firehose -> s3\n", "cloudwatch", "firehose"),
+            ("firehose", "s3", m, "delivery", "flows:\n  - cloudwatch -> firehose -> s3\n", "firehose", "s3"),
+            ("firehose", "lambda", m, "transform_records", "flows:\n  - cloudwatch -> firehose -> lambda\n", "firehose", "lambda"),
+            ("firehose", "cloudwatch", x, "logs_metrics", "flows:\n  - eventbridge -> lambda -> firehose -> s3\n  - firehose ~> cloudwatch\n", "firehose", "cloudwatch"),
+            ("glue", "firehose", a, "schema", "flows:\n  - cloudwatch -> firehose -> s3\n  - glue -- firehose\n", "glue", "firehose"),
+        ];
+        for p in pairs {
+            pair_is_drawn(&r, p);
+        }
+        let text = |k: &str| (r.text(k, Lang::En), r.text(k, Lang::Ja));
+        assert_eq!(text("put_records"), ("Put records".into(), "レコードの送信".into()));
+        assert_eq!(text("subscription_filter"), ("Subscription filter".into(), "サブスクリプションフィルター".into()));
+        assert_eq!(text("delivery"), ("Delivery".into(), "配信".into()));
+        assert_eq!(text("transform_records"), ("Transform records".into(), "レコードの変換".into()));
+        assert_eq!(text("schema"), ("Schema".into(), "スキーマ".into()));
+        for (base, from) in [
+            ("flows:\n  - ec2 -> firehose\n", "ec2"),
+            ("flows:\n  - user -> alb -> ecs -> aurora\n  - ecs -> firehose\n", "ecs"),
+            ("flows:\n  - user -> alb -> eks(fargate) -> aurora\n  - eks -> firehose\n", "eks"),
+            ("flows:\n  - user -> apigateway(http) -> lambda -> aurora\n  - lambda -> firehose\n", "lambda"),
+        ] {
+            let (_, d) = passes(base);
+            let hole = format!("route.{from}.firehose");
+            assert_eq!(hole_ids(&d), [hole.as_str()], "{base}");
+            assert_eq!(d.holes[0].choices, strings(&["endpoint", "nat"]), "{base}");
+            for answer in ["endpoint", "nat"] {
+                let src = format!("{base}choose:\n  {hole}: {answer}\n");
+                let (m, d) = passes(&src);
+                assert!(d.holes.is_empty(), "{src}");
+                assert_eq!(node_of(&m, "firehose"), (Area::Region, None), "{src}");
+                assert_eq!(rules_of(&d, "firehose"), ["regional-service-outside-vpc"], "{src}");
+            }
+        }
+        let x = crate::compile("flows:\n  - cloudwatch -> firehose -> s3\n").drawio.unwrap();
+        assert!(x.contains("resIcon=mxgraph.aws4.kinesis_data_firehose;") && x.contains("value=\"Amazon Data Firehose\""));
+    }
+
+    // Fails if a pair with Data Firehose left out of the list is accepted.
+    #[test]
+    fn firehose_pairs_outside_the_list_stop() {
+        let r = Rules::builtin();
+        let base = "flows:\n  - cloudwatch -> firehose -> s3\n";
+        for (line, from, to, rel) in [
+            ("waf -> firehose", "waf", "firehose", Main),
+            ("eventbridge -> firehose", "eventbridge", "firehose", Main),
+            ("s3 -> firehose", "s3", "firehose", Main),
+            ("user -> firehose", "user", "firehose", Main),
+            ("alb -> firehose", "alb", "firehose", Main),
+            ("aurora -> firehose", "aurora", "firehose", Main),
+            ("apigateway -> firehose", "apigateway", "firehose", Main),
+            ("firehose -> sqs", "firehose", "sqs", Main),
+            ("firehose -> dynamodb", "firehose", "dynamodb", Main),
+            ("firehose -> internet", "firehose", "internet", Main),
+            ("firehose -> eventbridge", "firehose", "eventbridge", Main),
+            ("firehose -> glue", "firehose", "glue", Main),
+            ("firehose -- glue", "firehose", "glue", Rel::Assoc),
+            ("firehose ~> s3", "firehose", "s3", Aux),
+            ("ec2 ~> firehose", "ec2", "firehose", Aux),
+        ] {
+            assert!(r.link(from, to, rel).is_none(), "links.toml accepts `{line}`");
+            let (m, d) = run(&format!("{base}  - {line}\n"));
+            assert!(m.is_none(), "{line}");
+            assert_eq!(first(&d), ("UNSUPPORTED", Some("flows[1]"), Some(line)), "{line}: {:?}", d.errors);
+        }
+    }
+
     #[test]
     fn an_alarm_reached_by_a_side_line_notifies() {
         let (m, d) = run("flows:\n  - user -> alb -> ecs\n  - ecs ~> cloudwatch\n  - cloudwatch -> sns\n");
@@ -2466,7 +2736,8 @@ mod tests {
         let (_, d) = run("flows:\n  - user -> cloudfrnt -> alb -> ecs(lambda)\n");
         let services = [
             "acm", "alb", "apigateway", "athena", "aurora", "cloudfront", "cloudtrail", "cloudwatch", "codebuild", "codedeploy", "codepipeline", "cognito", "config", "dynamodb",
-            "ec2", "ecr", "ecs", "eventbridge", "glue", "guardduty", "inspector", "internet", "kms", "lambda", "rds", "route53", "s3", "secretsmanager", "securityhub", "securitylake",
+            "ec2", "ecr", "ecs", "eks", "eventbridge", "firehose", "glue", "gluecrawler", "gluejob", "guardduty", "inspector", "internet", "kms", "lambda", "rds", "route53", "s3",
+            "secretsmanager", "securityhub", "securitylake",
             "sns", "sqs", "ssm", "stepfunctions", "user", "waf",
         ];
         assert_eq!(d.errors, [

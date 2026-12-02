@@ -684,7 +684,8 @@ mod tests {
             r.service_keys(),
             [
                 "acm", "alb", "apigateway", "athena", "aurora", "cloudfront", "cloudtrail", "cloudwatch", "codebuild", "codedeploy", "codepipeline", "cognito", "config", "dynamodb",
-                "ec2", "ecr", "ecs", "eventbridge", "glue", "guardduty", "igw", "inspector", "internet", "kms", "lambda", "nat", "rds", "route53", "s3",
+                "ec2", "ecr", "ecs", "eks", "eventbridge", "firehose", "glue", "gluecrawler", "gluejob", "guardduty", "igw", "inspector", "internet", "kms", "lambda", "nat",
+                "rds", "route53", "s3",
                 "secretsmanager", "securityhub", "securitylake", "sns", "sqs", "ssm", "stepfunctions", "user", "waf",
             ]
         );
@@ -1312,7 +1313,13 @@ mod tests {
             default_azs: "default-two-azs-for-database".into(),
         };
         assert_eq!(r.service("rds").unwrap().vpc_reasons.as_ref(), Some(&rds));
-        for k in r.service_keys().into_iter().filter(|k| !["alb", "aurora", "ec2", "rds"].contains(&k.as_str())) {
+        let eks = VpcReasons {
+            vpc: "eks-cluster-in-vpc".into(),
+            az: vec!["eks-subnets-two-azs".into()],
+            default_azs: "default-two-azs-for-cluster".into(),
+        };
+        assert_eq!(r.service("eks").unwrap().vpc_reasons.as_ref(), Some(&eks));
+        for k in r.service_keys().into_iter().filter(|k| !["alb", "aurora", "ec2", "eks", "rds"].contains(&k.as_str())) {
             assert_eq!(r.service(&k).unwrap().vpc_reasons, None, "{k}");
         }
     }

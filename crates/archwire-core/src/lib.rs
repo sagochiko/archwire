@@ -935,14 +935,42 @@ mod tests {
         object(&out.drawio.unwrap(), "s3.web");
     }
 
+    // Fails if a fixed case written with EKS in place of ECS stops where the case with ECS does
+    // not, or comes out with other errors, holes or notes naming a line. CodeDeploy deploys to ECS
+    // and not to EKS, so the cases with it are left out.
+    #[test]
+    fn eks_in_place_of_ecs_draws_like_ecs() {
+        let cases = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/cases");
+        let mut dirs: Vec<_> = std::fs::read_dir(&cases).unwrap().map(|e| e.unwrap().path()).collect();
+        dirs.sort();
+        let summary = |o: &Output| {
+            let d = &o.diagnostics;
+            let errors: Vec<_> = d.errors.iter().map(|e| (e.code.clone(), e.at.clone())).collect();
+            let holes: Vec<_> = d.holes.iter().map(|h| h.hole.replace("ecs", "eks")).collect();
+            let notes: Vec<_> = unrouted(o).iter().map(|n| n.replace("ecs", "eks")).collect();
+            (d.exit_code(), errors, holes, notes, o.drawio.is_some())
+        };
+        let mut compared = 0;
+        for dir in dirs {
+            let Ok(src) = std::fs::read_to_string(dir.join("def.yaml")) else { continue };
+            if !src.contains("ecs") || src.contains("codedeploy") {
+                continue;
+            }
+            let eks = src.replace("ecs", "eks");
+            assert_eq!(summary(&compile(&eks)), summary(&compile(&src)), "{}\n{eks}", dir.display());
+            compared += 1;
+        }
+        assert!(compared > 40, "{compared}");
+    }
+
     /// The definitions `every_part_archwire_adds_carries_a_reason` compiles, made along fixed axes:
-    /// a head with a VPC (one or two load balancers, ECS, EC2, Aurora, RDS, a function in the VPC,
+    /// a head with a VPC (one or two load balancers, ECS, EKS, EC2, Aurora, RDS, a function in the VPC,
     /// or EC2 without a load balancer, with or without a database), one more shape beside it (nothing, a pipeline deploying
     /// through CodePipeline or CodeDeploy, a route out through NAT, Secrets Manager, a side line,
-    /// or events through a queue), the number of zones left out or given, one NAT gateway or the
+    /// events through a queue, a Firehose stream, or a Glue job started by a function), the number of zones left out or given, one NAT gateway or the
     /// default, both directions and both languages. `{c}` in a shape is the head's compute part.
     fn reason_sweep_definitions() -> Vec<String> {
-        let heads: [(&str, &str); 10] = [
+        let heads: [(&str, &str); 12] = [
             ("user -> alb -> ecs -> aurora", "ecs"),
             ("user -> cloudfront -> alb -> ec2 -> rds", "ec2"),
             ("ec2 -> aurora", "ec2"),
@@ -953,8 +981,10 @@ mod tests {
             ("user -> apigateway(http) -> lambda -> aurora", "lambda"),
             ("user -> alb -> ecs -> rds", "ecs"),
             ("user -> apigateway(http) -> lambda -> rds", "lambda"),
+            ("user -> alb -> eks -> aurora", "eks"),
+            ("user -> cloudfront -> alb -> eks(fargate) -> rds", "eks"),
         ];
-        let shapes: [(&str, &str); 7] = [
+        let shapes: [(&str, &str); 9] = [
             ("", ""),
             ("  - codepipeline -> codebuild -> ecr\n  - codepipeline -> {c}\n", ""),
             ("  - s3.source -> codepipeline -> codedeploy -> {c}\n", ""),
@@ -962,6 +992,8 @@ mod tests {
             ("  - {c} -> secretsmanager\n", "choose:\n  route.[{c}].secretsmanager: endpoint\n"),
             ("  - {c} ~> cloudwatch\n", ""),
             ("  - s3 -> sqs -> lambda.x -> dynamodb\n", ""),
+            ("  - {c} -> firehose -> s3.logs\n  - glue -- firehose\n", "choose:\n  route.[{c}].firehose: endpoint\n"),
+            ("  - eventbridge -> lambda.g -> gluejob -> s3.out\n  - glue -- gluejob\n", ""),
         ];
         let mut out = Vec::new();
         for (head, c) in heads {
