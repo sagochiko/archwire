@@ -8,7 +8,7 @@
 mod azgrid;
 mod check;
 #[cfg(test)]
-mod generated;
+pub(crate) mod generated;
 #[cfg(test)]
 mod groups;
 mod layered;

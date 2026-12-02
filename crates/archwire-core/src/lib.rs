@@ -933,4 +933,136 @@ mod tests {
         assert_eq!(out.diagnostics.exit_code(), 0, "{:?}", out.diagnostics.errors);
         object(&out.drawio.unwrap(), "s3.web");
     }
+
+    /// The definitions `every_part_archwire_adds_carries_a_reason` compiles, made along fixed axes:
+    /// a head with a VPC (one or two load balancers, ECS, EC2, Aurora, RDS, a function in the VPC,
+    /// or EC2 without a load balancer, with or without a database), one more shape beside it (nothing, a pipeline deploying
+    /// through CodePipeline or CodeDeploy, a route out through NAT, Secrets Manager, a side line,
+    /// or events through a queue), the number of zones left out or given, one NAT gateway or the
+    /// default, both directions and both languages. `{c}` in a shape is the head's compute part.
+    fn reason_sweep_definitions() -> Vec<String> {
+        let heads: [(&str, &str); 10] = [
+            ("user -> alb -> ecs -> aurora", "ecs"),
+            ("user -> cloudfront -> alb -> ec2 -> rds", "ec2"),
+            ("ec2 -> aurora", "ec2"),
+            ("ec2 -> rds", "ec2"),
+            ("ec2 -> ssm\n  - ec2 -> sqs", "ec2"),
+            ("user -> alb -> ec2", "ec2"),
+            ("user -> alb.a -> ecs.a -> aurora\n  - user -> alb.b -> ecs.b", "ecs.a"),
+            ("user -> apigateway(http) -> lambda -> aurora", "lambda"),
+            ("user -> alb -> ecs -> rds", "ecs"),
+            ("user -> apigateway(http) -> lambda -> rds", "lambda"),
+        ];
+        let shapes: [(&str, &str); 7] = [
+            ("", ""),
+            ("  - codepipeline -> codebuild -> ecr\n  - codepipeline -> {c}\n", ""),
+            ("  - s3.source -> codepipeline -> codedeploy -> {c}\n", ""),
+            ("  - {c} -> s3\n", "choose:\n  route.[{c}].s3: nat\n"),
+            ("  - {c} -> secretsmanager\n", "choose:\n  route.[{c}].secretsmanager: endpoint\n"),
+            ("  - {c} ~> cloudwatch\n", ""),
+            ("  - s3 -> sqs -> lambda.x -> dynamodb\n", ""),
+        ];
+        let mut out = Vec::new();
+        for (head, c) in heads {
+            for (shape, choose) in shapes {
+                for azs in [None, Some(2), Some(3)] {
+                    for nat in [false, true] {
+                        for way in [None, Some("right")] {
+                            for ja in [false, true] {
+                                let mut src = format!("flows:\n  - {head}\n{}", shape.replace("{c}", c));
+                                let mut set = String::new();
+                                if let Some(n) = azs {
+                                    set.push_str(&format!("  azs: {n}\n"));
+                                }
+                                if nat {
+                                    set.push_str("  nat: single\n");
+                                }
+                                if let Some(w) = way {
+                                    set.push_str(&format!("  direction: {w}\n"));
+                                }
+                                if ja {
+                                    set.push_str("  lang: ja\n");
+                                }
+                                if !set.is_empty() {
+                                    src.push_str(&format!("set:\n{set}"));
+                                }
+                                src.push_str(&choose.replace("{c}", c));
+                                out.push(src);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    // Fails if a frame or an icon archwire adds on its own (`added="1"`) has no reason in the
+    // diagram, for any definition with or without a VPC the tests generate, any named mixed
+    // input, any acceptance case, and the sweep above with the number of zones left out or given.
+    // The parts are placed and written without their lines, which carry no reasons, so the check
+    // stays fast enough to run with every `cargo test`.
+    #[test]
+    fn every_part_archwire_adds_carries_a_reason() {
+        let mut defs: Vec<(String, String)> = Vec::new();
+        let mut push = |name: String, src: String| defs.push((name, src));
+        for (i, s) in crate::test_inputs::generated().into_iter().enumerate() {
+            push(format!("generated #{i}"), s);
+        }
+        for (i, s) in crate::test_inputs::generated_with_a_vpc().into_iter().enumerate() {
+            push(format!("with a VPC #{i}"), s);
+        }
+        for (i, s) in crate::arrange::generated::generated_mixed().into_iter().enumerate() {
+            push(format!("mixed #{i}"), s);
+        }
+        for (n, s) in crate::arrange::generated::mixed_representatives() {
+            push(format!("named {n}"), s);
+        }
+        let cases = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/cases");
+        let mut names: Vec<_> = std::fs::read_dir(&cases).unwrap().map(|e| e.unwrap().path()).collect();
+        names.sort();
+        for dir in names {
+            if let Ok(s) = std::fs::read_to_string(dir.join("def.yaml")) {
+                push(format!("case {}", dir.file_name().unwrap().to_string_lossy()), s);
+            }
+        }
+        for (i, s) in reason_sweep_definitions().into_iter().enumerate() {
+            push(format!("sweep #{i}"), s);
+        }
+        let rules = Rules::builtin();
+        let (mut written, mut missing) = (0usize, Vec::new());
+        for (name, src) in &defs {
+            let Ok(def) = def::parse(src) else { continue };
+            let (Some(model), diag) = inference::infer(&def, &rules) else { continue };
+            let axis = model.direction.unwrap_or_else(|| arrange::default_axis(&model));
+            let Ok(p) = arrange::arrange(&model, &rules, axis) else { continue };
+            let x = drawio::write(&model, &p.layout, &[], &diag, &rules);
+            written += 1;
+            for obj in x.lines().filter(|l| l.starts_with("<object ") && l.contains(" added=\"1\"") && !l.contains(" derived=\"")) {
+                let id = obj.split('"').nth(1).unwrap_or("");
+                missing.push(format!("{name}: {id}\n{src}"));
+            }
+        }
+        eprintln!("every_part_archwire_adds_carries_a_reason: {} definitions, {written} diagrams written", defs.len());
+        assert!(written > 4000, "only {written} of {} definitions gave a diagram", defs.len());
+        assert!(missing.is_empty(), "{} parts added without a reason:\n{}", missing.len(), missing.join("\n"));
+    }
+
+    // Fails if the zones lose their reason when the number of zones is given and the first part
+    // that names reasons for the VPC names none for its zones (issue #63).
+    #[test]
+    fn zones_keep_a_reason_when_their_number_is_given() {
+        for db in ["aurora", "rds"] {
+            for azs in ["", "set:\n  azs: 2\n", "set:\n  azs: 3\n"] {
+                let src = format!("flows:\n  - ec2 -> {db}\n{azs}");
+                let out = compile(&src);
+                assert_eq!(out.diagnostics.exit_code(), 0, "{src}\n{:?}", out.diagnostics.errors);
+                let x = out.drawio.unwrap();
+                for az in ["az-1a", "az-1c"] {
+                    assert!(object(&x, az).contains(" derived=\""), "{az} has no reason\n{src}");
+                }
+                assert!(out.diagnostics.derived.iter().any(|d| d.target == "az" && d.added), "{src}");
+            }
+        }
+    }
 }

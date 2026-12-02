@@ -51,7 +51,7 @@ const REPRESENTATIVES_FOR_THE_CHECKER: [&str; 20] = [
 /// the internet; a function outside the VPC or not; side lines to CloudWatch from none, from the
 /// function in the VPC, or from both functions; English or Japanese. Each definition keeps the
 /// main line from the user through an HTTP API and the function in the VPC to Aurora.
-pub(in crate::arrange) fn generated_mixed() -> Vec<String> {
+pub(crate) fn generated_mixed() -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     for azs in [2, 3] {
         for nat in ["per-az", "single"] {
@@ -129,7 +129,7 @@ const ONE_FRONT_TWO_WAYS: &str = "flows:\n  - user -> cloudfront -> alb -> ecs -
 const SHARED_BUCKET: &str = "flows:\n  - user -> cloudfront -> s3\n  - user -> apigateway(http) -> lambda -> aurora\n  - lambda -> s3\nchoose:\n  route.lambda.s3: endpoint\n";
 
 /// Named definitions picked by hand for shapes the generator does not make.
-pub(in crate::arrange) fn mixed_representatives() -> Vec<(&'static str, String)> {
+pub(crate) fn mixed_representatives() -> Vec<(&'static str, String)> {
     let list: Vec<(&'static str, &str)> = vec![
         ("web-and-api", WEB_AND_API),
         ("mix-web", MIX_WEB),
