@@ -1093,4 +1093,22 @@ mod tests {
             }
         }
     }
+
+    // Fails if two load balancers whose services a pipeline deploys to, with a line from the
+    // first service to Secrets Manager, come out with a note naming a line (issue #64). Secrets
+    // Manager stands in the column right of the VPC, level with the services, and its wide name
+    // leaves the gap between the VPC and the column three usual lanes for five lines turning in
+    // it; the drawing with denser lanes leaves every line clear but crosses one more line. So in
+    // both directions.
+    #[test]
+    fn a_pipeline_deploying_past_secrets_manager_to_two_load_balancers_is_drawn_clear() {
+        let head = "flows:\n  - user -> alb.a -> ecs.a -> aurora\n  - user -> alb.b -> ecs.b\n  - codepipeline -> codebuild -> ecr\n  - codepipeline -> ecs.a\n  - codepipeline -> ecs.b\n  - ecs.a -> ecr\n  - ecs.b -> ecr\n  - ecs.a -> secretsmanager\n";
+        let choose = "choose:\n  route.[ecs.a].ecr: nat\n  route.[ecs.b].ecr: nat\n  route.[ecs.a].secretsmanager: nat\n";
+        for set in ["", "set:\n  direction: right\n"] {
+            let src = format!("{head}{set}{choose}");
+            let out = compile(&src);
+            assert_eq!(out.diagnostics.exit_code(), 0, "{src}\n{:?}", out.diagnostics.errors);
+            assert!(unrouted(&out).is_empty(), "{src}\n{:?}", unrouted(&out));
+        }
+    }
 }
