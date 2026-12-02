@@ -783,7 +783,7 @@ pub(crate) mod tests {
     use crate::layout::{Frame, FrameKind};
     use crate::measure::{frame_name_box, label_area, name_area, wire_label_area, wire_text_width};
     use crate::path::{hits, opposite, overlaps, shared};
-    use crate::test_inputs::{CROWDED_SIDE_EN, CROWDED_S3_JA};
+    use crate::test_inputs::{CROWDED_SIDE_EN, CROWDED_S3_JA, TWO_DEPLOYS_RIGHT};
 
     /// The model, layout, wires and notes the drawing path gives a definition along `axis`.
     /// Inferred with the test rules, so the loops inside the subnets and the lines from another
@@ -817,6 +817,23 @@ pub(crate) mod tests {
             let a = *out.last().unwrap();
             if a.0 != p.0 && a.1 != p.1 { out.push((p.0, a.1)); }
             out.push(p);
+        }
+        out
+    }
+
+    /// Every line with a point outside a frame that holds both of its ends, as `<frame> <line>`.
+    pub(crate) fn lines_out_of_their_frames(l: &Layout, w: &[Wire]) -> Vec<String> {
+        let within = |r: Rect, f: Rect| r.x >= f.x && r.y >= f.y && r.x + r.w <= f.x + f.w && r.y + r.h <= f.y + f.h;
+        let mut out = Vec::new();
+        for x in w {
+            let (a, b) = (l.rect(&x.from), l.rect(&x.to));
+            let p = full_path(x, l);
+            for f in l.frames.iter().filter(|f| within(a, f.rect) && within(b, f.rect)) {
+                let r = f.rect;
+                if p.iter().any(|q| q.0 < r.x || q.0 > r.x + r.w || q.1 < r.y || q.1 > r.y + r.h) {
+                    out.push(format!("{} {}", f.id, x.id));
+                }
+            }
         }
         out
     }
@@ -1565,6 +1582,93 @@ pub(crate) mod tests {
             }
             assert!(moved > 0, "no label in the acceptance definitions starts on a frame side, {axis:?}");
         }
+    }
+
+    // Fails if a line between two parts in one frame runs outside that frame, where it reads as
+    // traffic leaving it, other than the lines listed: from left to right, the pipeline's lines to
+    // the second of two services went round left of the Region, and one still does, as no way
+    // inside is open to it; in the crowded definition drawn down the page, the side line from the
+    // load balancer to S3 goes round above the Region, as kept inside it leaves lines named in notes.
+    #[test]
+    fn a_line_between_parts_in_one_frame_keeps_inside_it() {
+        let cases: [(&str, Axis, &[&str]); 3] = [
+            (TWO_DEPLOYS_RIGHT, Axis::Right, &["region edge-codepipeline-to-ec2.b@1c"]),
+            (CROWDED_S3_JA, Axis::Down, &["region edge-alb-to-s3"]),
+            (CROWDED_S3_JA, Axis::Right, &[]),
+        ];
+        for (src, axis, want) in cases {
+            let (_, l, w, _) = planned(src, axis);
+            assert_eq!(lines_out_of_their_frames(&l, &w), want, "{axis:?}\n{src}");
+        }
+    }
+
+    /// Definitions with a pipeline deploying into the VPC: ECS behind CloudFront and a load
+    /// balancer, or two load balancers with a service behind each; deployed by CodePipeline or
+    /// through CodeDeploy; two or three zones; the image pulled through a NAT gateway.
+    fn pipeline_definitions() -> Vec<String> {
+        let mut out = Vec::new();
+        for two in [false, true] {
+            for deploy in ["codepipeline -> ", "codepipeline -> codedeploy -> "] {
+                for azs in [2, 3] {
+                    let mut src = String::from("flows:\n");
+                    let services: &[&str] = if two { &["ecs.a", "ecs.b"] } else { &["ecs"] };
+                    if two {
+                        src.push_str("  - user -> alb.a -> ecs.a -> aurora\n  - user -> alb.b -> ecs.b\n");
+                    } else {
+                        src.push_str("  - user -> cloudfront -> alb -> ecs -> aurora\n");
+                    }
+                    src.push_str("  - codepipeline -> codebuild -> ecr\n");
+                    for s in services {
+                        src.push_str(&format!("  - {deploy}{s}\n  - {s} -> ecr\n"));
+                    }
+                    src.push_str(&format!("set:\n  azs: {azs}\nchoose:\n"));
+                    for s in services {
+                        let s = if s.contains('.') { format!("[{s}]") } else { s.to_string() };
+                        src.push_str(&format!("  route.{s}.ecr: nat\n"));
+                    }
+                    out.push(src);
+                }
+            }
+        }
+        out
+    }
+
+    // Fails if, over a spread of generated definitions in both directions, a line comes to run
+    // outside a frame that holds both its ends other than those listed, or one listed no longer
+    // does. Each is listed as its set, its number in the set, the axis, the frame and the line.
+    // The definitions of each set are taken at a step, so the test runs in about a minute.
+    #[test]
+    fn lines_keep_inside_the_frames_holding_both_their_ends() {
+        let sets: Vec<(&str, Vec<String>)> = vec![
+            ("vpc", crate::test_inputs::generated_with_a_vpc().into_iter().step_by(24).collect()),
+            ("api", crate::test_inputs::generated().into_iter().step_by(24).collect()),
+            ("mixed", crate::arrange::generated::generated_mixed().into_iter().step_by(24).collect()),
+            ("pipeline", pipeline_definitions()),
+        ];
+        let mut found = Vec::new();
+        for (name, defs) in &sets {
+            for (k, src) in defs.iter().enumerate() {
+                for axis in AXES {
+                    let (_, l, w, _) = planned(src, axis);
+                    found.extend(lines_out_of_their_frames(&l, &w).into_iter().map(|o| format!("{name} {k} {axis:?} {o}")));
+                }
+            }
+        }
+        // Left to right, these pipelines' lines find no way inside the Region open.
+        let want = [
+            "pipeline 1 Right region edge-ecs-1c-to-ecr",
+            "pipeline 3 Right region edge-ecs-1c-to-ecr",
+            "pipeline 4 Right region edge-ecs.b@1a-to-ecr",
+            "pipeline 5 Right region edge-codepipeline-to-ecs.b@1c",
+            "pipeline 5 Right aws-cloud edge-codepipeline-to-ecs.b@1d",
+            "pipeline 5 Right region edge-codepipeline-to-ecs.b@1d",
+            "pipeline 5 Right region edge-ecs.b@1a-to-ecr",
+            "pipeline 6 Right region edge-ecs.b@1a-to-ecr",
+            "pipeline 7 Right region edge-codedeploy-to-ecs.b@1c",
+            "pipeline 7 Right aws-cloud edge-ecs.b@1a-to-ecr",
+            "pipeline 7 Right region edge-ecs.b@1a-to-ecr",
+        ];
+        assert_eq!(found, want);
     }
 
     #[test]

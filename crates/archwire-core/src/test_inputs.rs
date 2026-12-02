@@ -7,6 +7,10 @@ pub(crate) const CROWDED_S3_JA: &str = "flows:\n  - user -> cloudfront -> alb ->
 /// Two zones in English with lines from every part to S3 and CloudWatch: crowded, as in the routing tests.
 pub(crate) const CROWDED_SIDE_EN: &str = "flows:\n  - user -> cloudfront -> alb -> ecs -> aurora\n  - cloudfront -> s3\n  - cloudfront ~> cloudwatch\n  - ecs ~> cloudwatch\n  - alb ~> cloudwatch\n  - aurora ~> cloudwatch\n  - ecs -> internet\n  - waf -- cloudfront\n  - acm -- cloudfront\n  - user -> alb\n  - aurora -> s3\n  - alb ~> s3\n  - ecs ~> s3\nset:\n  azs: 2\n  lang: en\n  nat: per-az\nchoose:\n  route.aurora.s3: nat\n";
 
+/// Two load balancers with EC2 behind each and a pipeline deploying to both, from left to right:
+/// the pipeline's lines to the second service went round outside the Region frame.
+pub(crate) const TWO_DEPLOYS_RIGHT: &str = "flows:\n  - user -> alb.a -> ec2.a -> rds\n  - user -> alb.b -> ec2.b\n  - codepipeline -> codebuild -> ecr\n  - codepipeline -> ec2.a\n  - codepipeline -> ec2.b\n  - ec2.a ~> cloudwatch\nset:\n  direction: right\n";
+
 pub(crate) const WEB_CASES: [(&str, &str); 10] = [
     ("web-2az-ja", include_str!("../../../tests/cases/web-2az-ja/def.yaml")),
     ("web-2az-en", include_str!("../../../tests/cases/web-2az-en/def.yaml")),
@@ -318,6 +322,7 @@ mod tests {
     fn the_shared_inputs_parse_and_appear_once() {
         let lists: Vec<(&str, Vec<String>)> = vec![
             ("CROWDED", vec![CROWDED_S3_JA.to_string(), CROWDED_SIDE_EN.to_string()]),
+            ("TWO_DEPLOYS_RIGHT", vec![TWO_DEPLOYS_RIGHT.to_string()]),
             ("WEB_CASES", WEB_CASES.iter().map(|(_, s)| s.to_string()).collect()),
             ("FEWER_READERS", vec![FEWER_READERS.to_string()]),
             ("generated_with_a_vpc", generated_with_a_vpc()),
