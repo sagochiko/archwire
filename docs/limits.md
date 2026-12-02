@@ -1,6 +1,6 @@
 # Limits
 
-This page is for archwire 0.1.1 with rules data 2026.12.03. The counts below were measured on that version by compiling each definition and counting the notes that name a line (see [Notes](report.md#notes)). Notes that explain the drawing, such as the one on auxiliary flows or on three zones, may be there at any count and are not counted.
+This page is for archwire 0.1.1 with rules data 2026.12.04. The counts below were measured on that version by compiling each definition and counting the notes that name a line (see [Notes](report.md#notes)). Notes that explain the drawing, such as the one on auxiliary flows or on three zones, may be there at any count and are not counted.
 
 A note naming a line means the diagram is still written, but that line could not avoid every icon, label and other line; look at it in the diagram. `LAYOUT_FAILED` means no diagram is written. Writing fewer parts avoids both. They are limits of this layout, not of AWS.
 
@@ -37,7 +37,7 @@ In a VPC without private subnets, a line from a load balancer to a part outside 
 
 ## A CI/CD pipeline beside the VPC
 
-The pipeline was measured on 1,460 definitions: a Web architecture with ECS, with EC2 and RDS, with two load balancers, beside an API whose function is outside the VPC, or with a bucket that is also the pipeline's source and sends events through a queue to a function; and a function attached to the VPC behind API Gateway. The pipeline deploys with CodePipeline's own deploy action or through CodeDeploy, to ECS, EC2, a function attached to the VPC or a function outside it, with or without a source bucket; there is nothing more, or a line from the target to S3, CloudWatch, Secrets Manager or SQS; with two and three zones, in both directions, and with the routes answered `nat` and `endpoint`. A few definitions with two pipelines, one load balancer and one ECS service were added. None stopped. 32 were drawn with notes naming a line, and the same definitions without the pipeline had none. These are examples of them; the list is not complete, and other shapes not measured may have such notes too.
+The pipeline was measured on 936 definitions: a Web architecture with ECS, with EC2 and RDS, or with two load balancers and the pipeline deploying to both services; the same Web architecture beside an API whose function is outside the VPC, or with a bucket that is also the pipeline's source and sends events through a queue to a function, the pipeline deploying to ECS or to that function; and a function attached to the VPC behind API Gateway. The pipeline deploys with CodePipeline's own deploy action or through CodeDeploy, with or without a source bucket; there is nothing more, or a line from the first part it deploys to to S3, CloudWatch, Secrets Manager or SQS; with two and three zones, in both directions, and with the routes answered `nat` and `endpoint`. 8 stopped with `UNSUPPORTED`: a function that reads the queue and also sends to it closes a loop. Of the 928 drawn, 12 were drawn with notes naming a line, and the same definitions without the pipeline had none. These are examples of them; the list is not complete, and other shapes not measured may have such notes too.
 
 Two load balancers, each with ECS behind it and the pipeline deploying to both, from left to right with a line from one service to CloudWatch:
 
@@ -59,7 +59,7 @@ choose:
   route.[ecs.b].ecr: nat
 ```
 
-The notes name the lines from the first copies of the two services to their NAT gateway. With two zones from top to bottom, a line from `ecs.a` to Secrets Manager in place of the one to CloudWatch gives notes on the lines from the pipeline to `ecs.b` and on the image pulls.
+The notes name the lines from the first copies of the two services to their NAT gateway. With two zones from top to bottom, a line from `ecs.a` to Secrets Manager in place of the one to CloudWatch is drawn without such notes.
 
 Two pipelines deploying to one service, with three zones from left to right; the note names the image pull from the last copy, `edge-ecs-1c-to-ecr`:
 
