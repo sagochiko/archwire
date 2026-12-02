@@ -376,6 +376,24 @@ color = "#8C4FFF"
 label = "AWS Glue Data Catalog"
 
 [[service]]
+key = "gluecrawler"
+scope = "regional"
+place = "single"
+icon = "resource"
+shape = "glue_crawlers"
+color = "#8C4FFF"
+label = "AWS Glue crawler"
+
+[[service]]
+key = "gluejob"
+scope = "regional"
+place = "single"
+icon = "service"
+shape = "glue"
+color = "#8C4FFF"
+label = "AWS Glue ETL job"
+
+[[service]]
 key = "kms"
 scope = "regional"
 place = "single"

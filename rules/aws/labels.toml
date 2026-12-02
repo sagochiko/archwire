@@ -304,6 +304,22 @@ ja = "デプロイ"
 en = "Pull image"
 ja = "イメージを pull"
 
+[start_crawler]
+en = "Start crawler"
+ja = "クローラの開始"
+
+[start_job_run]
+en = "Start job run"
+ja = "ジョブの開始"
+
+[crawl]
+en = "Crawl"
+ja = "クロール"
+
+[state_changes]
+en = "State changes"
+ja = "状態の変化"
+
 [group_cicd]
 en = "CI/CD pipeline"
 ja = "CI/CD パイプライン"

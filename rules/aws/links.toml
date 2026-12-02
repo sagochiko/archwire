@@ -837,3 +837,57 @@ from = "codepipeline"
 to = "eks"
 rel = "main"
 label = "deploy"
+
+[[link]]
+from = "lambda"
+to = "gluecrawler"
+rel = "main"
+label = "start_crawler"
+
+[[link]]
+from = "gluecrawler"
+to = "s3"
+rel = "main"
+label = "crawl"
+
+[[link]]
+from = "lambda"
+to = "gluejob"
+rel = "main"
+label = "start_job_run"
+
+[[link]]
+from = "stepfunctions"
+to = "gluejob"
+rel = "main"
+label = "start_job_run"
+
+[[link]]
+from = "gluejob"
+to = "s3"
+rel = "main"
+label = "read_write"
+
+[[link]]
+from = "gluecrawler"
+to = "eventbridge"
+rel = "main"
+label = "state_changes"
+
+[[link]]
+from = "gluejob"
+to = "eventbridge"
+rel = "main"
+label = "state_changes"
+
+[[link]]
+from = "glue"
+to = "gluecrawler"
+rel = "assoc"
+label = "table_definitions"
+
+[[link]]
+from = "glue"
+to = "gluejob"
+rel = "assoc"
+label = "table_definitions"
