@@ -89,7 +89,7 @@
       "added": false,
       "kind": "default",
       "rule": "eks-workload-in-private",
-      "reason": "The subnets of an Amazon EKS cluster can be public or private, and AWS recommends private subnets where possible. No subnet was given, so archwire places EKS in private subnets and draws it once in the private subnet of each Availability Zone, to show where the workloads run; this is not the unit of a node group.",
+      "reason": "AWS recommends deploying the nodes of an Amazon EKS cluster to private subnets if possible. No subnet was given, so archwire draws EKS in private subnets, once in the private subnet of each Availability Zone, to show where the workloads run; this is not the unit of a node group.",
       "source": "https://docs.aws.amazon.com/eks/latest/userguide/network-reqs.html"
     },
     {

@@ -113,7 +113,7 @@
       "added": false,
       "kind": "default",
       "rule": "eks-workload-in-private",
-      "reason": "Amazon EKS のクラスターのサブネットはパブリックでもプライベートでもよく、AWS はできればプライベートサブネットを指定するよう勧めている。サブネットの指定が無いので、archwire は EKS をプライベートサブネットに置き、ワークロードの動く場所として、各アベイラビリティゾーンのプライベートサブネットに1つずつ描く。これはノードグループの単位ではない。",
+      "reason": "AWS は、Amazon EKS のクラスターのノードを、できればプライベートサブネットに置くよう勧めている。サブネットの指定が無いので、archwire は EKS をプライベートサブネットに描き、ワークロードの動く場所として、各アベイラビリティゾーンのプライベートサブネットに1つずつ描く。これはノードグループの単位ではない。",
       "source": "https://docs.aws.amazon.com/eks/latest/userguide/network-reqs.html"
     },
     {
