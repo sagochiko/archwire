@@ -1696,11 +1696,11 @@ mod tests {
             assert_eq!(rules_of(&d, "vpc"), ["load-balancer-in-vpc", "aurora-cluster-in-vpc", "eks-cluster-in-vpc"], "{src}");
             assert_eq!(rules_of(&d, "az"), ["alb-spans-two-azs", "aurora-subnet-group-two-azs", "eks-subnets-two-azs", "default-two-azs"], "{src}");
             let x = crate::compile(&src).drawio.unwrap_or_else(|| panic!("{src}: no diagram"));
-            assert!(x.contains("resIcon=mxgraph.aws4.eks;") && !x.contains("resIcon=mxgraph.aws4.fargate"), "{src}");
-            assert!(x.contains(&format!("value=\"{name}\"")), "{src}: no {name}");
+            assert!(x.contains("resIcon=mxgraph.aws4.eks\"") && !x.contains("resIcon=mxgraph.aws4.fargate"), "{src}");
+            assert!(x.contains(&format!("label=\"{name}\"")), "{src}: no {name}");
         }
         let ja = crate::compile("flows:\n  - user -> alb -> eks(fargate)\nset:\n  lang: ja\n").drawio.unwrap();
-        assert!(ja.contains("value=\"Amazon EKS（Fargate）\""));
+        assert!(ja.contains("label=\"Amazon EKS（Fargate）\""));
         let (m, d) = passes("flows:\n  - codepipeline -> eks\n");
         assert_eq!(m.nodes.iter().filter(|n| n.part == "eks").count(), 2);
         assert_eq!(rules_of(&d, "vpc"), ["eks-cluster-in-vpc"]);
@@ -1816,8 +1816,8 @@ mod tests {
             assert_eq!(rules_of(&d, part), ["regional-service-outside-vpc"], "{part}");
         }
         let x = crate::compile("flows:\n  - s3 -> lambda -> gluecrawler -> eventbridge -> lambda.etl -> gluejob -> s3.out\n  - glue -- gluecrawler\n").drawio.unwrap();
-        assert!(x.contains("shape=mxgraph.aws4.glue_crawlers;"), "no crawler icon");
-        assert!(x.contains("value=\"AWS Glue crawler\"") && x.contains("value=\"AWS Glue ETL job\"") && x.contains("value=\"AWS Glue Data Catalog\""));
+        assert!(x.contains("shape=mxgraph.aws4.glue_crawlers\""), "no crawler icon");
+        assert!(x.contains("label=\"AWS Glue crawler\"") && x.contains("label=\"AWS Glue ETL job\"") && x.contains("label=\"AWS Glue Data Catalog\""));
         assert_eq!(r.service("glue").unwrap().shape, "glue");
         assert_eq!((r.service("gluejob").unwrap().shape.as_str(), r.service("gluecrawler").unwrap().icon), ("glue", crate::rules::IconKind::Resource));
         // A function attached to the VPC leaves a route to choose to start a job.
@@ -1903,7 +1903,7 @@ mod tests {
             }
         }
         let x = crate::compile("flows:\n  - cloudwatch -> firehose -> s3\n").drawio.unwrap();
-        assert!(x.contains("resIcon=mxgraph.aws4.kinesis_data_firehose;") && x.contains("value=\"Amazon Data Firehose\""));
+        assert!(x.contains("resIcon=mxgraph.aws4.kinesis_data_firehose\"") && x.contains("label=\"Amazon Data Firehose\""));
     }
 
     // Fails if a pair with Data Firehose left out of the list is accepted.
