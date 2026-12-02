@@ -1,0 +1,10 @@
+flows:
+  - user -> alb -> ecs(fargate) -> aurora
+  - ecs -> firehose -> s3
+  - firehose -> lambda
+  - glue -- firehose
+  - firehose ~> cloudwatch
+set:
+  lang: ja
+choose:
+  route.ecs.firehose: endpoint

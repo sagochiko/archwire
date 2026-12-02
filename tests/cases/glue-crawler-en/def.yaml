@@ -1,0 +1,4 @@
+flows:
+  - s3.raw -> lambda.crawl -> gluecrawler -> eventbridge -> lambda.etl -> gluejob -> s3.processed
+  - glue -- gluecrawler
+  - glue -- gluejob

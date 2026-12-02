@@ -1,0 +1,11 @@
+flows:
+  - user -> cloudfront -> alb -> eks -> aurora
+  - cloudfront -> s3
+  - codepipeline -> codebuild -> ecr
+  - codepipeline -> eks
+  - eks -> ecr
+  - eks ~> cloudwatch
+set:
+  lang: ja
+choose:
+  route.eks.ecr: endpoint

@@ -1,0 +1,60 @@
+{
+  "versions": {
+    "archwire": "0.1.1",
+    "rules": "2026.12.05"
+  },
+  "derived": [],
+  "holes": [],
+  "errors": [
+    {
+      "code": "UNSUPPORTED",
+      "at": "flows[1]",
+      "got": "codedeploy -> eks",
+      "allowed": [],
+      "rule": null,
+      "message": "`codedeploy -> eks` is not a supported connection"
+    },
+    {
+      "code": "UNSUPPORTED",
+      "at": "flows[2]",
+      "got": "eks -- alb",
+      "allowed": [],
+      "rule": null,
+      "message": "`eks -- alb` is not a supported connection"
+    },
+    {
+      "code": "UNSUPPORTED",
+      "at": "flows[3]",
+      "got": "eventbridge -> gluejob",
+      "allowed": [],
+      "rule": null,
+      "message": "`eventbridge -> gluejob` is not a supported connection"
+    },
+    {
+      "code": "UNSUPPORTED",
+      "at": "flows[4]",
+      "got": "gluejob -> aurora",
+      "allowed": [],
+      "rule": null,
+      "message": "`gluejob -> aurora` is not a supported connection"
+    },
+    {
+      "code": "UNSUPPORTED",
+      "at": "flows[5]",
+      "got": "waf -> firehose",
+      "allowed": [],
+      "rule": null,
+      "message": "`waf -> firehose` is not a supported connection"
+    },
+    {
+      "code": "UNSUPPORTED",
+      "at": "flows[6]",
+      "got": "firehose -> sqs",
+      "allowed": [],
+      "rule": null,
+      "message": "`firehose -> sqs` is not a supported connection"
+    }
+  ],
+  "warnings": [],
+  "notes": []
+}

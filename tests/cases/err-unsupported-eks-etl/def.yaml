@@ -1,0 +1,8 @@
+flows:
+  - user -> alb -> eks -> aurora
+  - codedeploy -> eks
+  - eks -- alb
+  - eventbridge -> gluejob
+  - gluejob -> aurora
+  - waf -> firehose
+  - firehose -> sqs
