@@ -1159,7 +1159,7 @@ mod tests {
         assert_eq!(rds.place_rule, ["db-instance-in-private", "multi-az-db-instance-by-default", "multi-az-standby-serves-no-reads"]);
         let mut from: Vec<_> = r.links().iter().filter(|l| l.to == "rds").map(|l| (l.from.as_str(), l.rel, l.label.as_str())).collect();
         from.sort_by_key(|(f, _, _)| *f);
-        assert_eq!(from, [("ec2", Rel::Main, "read_write"), ("ecs", Rel::Main, "read_write"), ("lambda", Rel::Main, "read_write")]);
+        assert_eq!(from, [("ec2", Rel::Main, "read_write"), ("ecs", Rel::Main, "read_write"), ("eks", Rel::Main, "read_write"), ("lambda", Rel::Main, "read_write")]);
         assert!(r.links().iter().filter(|l| l.to == "rds").all(|l| l.to_role.is_empty()));
         let function = r.link("lambda", "rds", Rel::Main).unwrap();
         let aurora = r.link("lambda", "aurora", Rel::Main).unwrap();
