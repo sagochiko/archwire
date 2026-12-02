@@ -1624,8 +1624,8 @@ mod tests {
         let (m, d) = run("flows:\n  - user -> alb -> ec2 -> aurora\n");
         assert!(d.errors.is_empty(), "{:?}", d.errors);
         assert_eq!(m.unwrap().nodes.iter().filter(|n| n.part == "ec2").count(), 2);
-        assert_eq!(rules_of(&d, "vpc"), ["load-balancer-in-vpc"]);
-        assert_eq!(rules_of(&d, "az"), ["alb-spans-two-azs", "default-two-azs"]);
+        assert_eq!(rules_of(&d, "vpc"), ["load-balancer-in-vpc", "aurora-cluster-in-vpc", "ec2-instance-in-subnet"]);
+        assert_eq!(rules_of(&d, "az"), ["alb-spans-two-azs", "aurora-subnet-group-two-azs", "subnet-in-one-az", "default-two-azs"]);
         assert_eq!(rules_of(&d, "ec2"), ["instances-in-private"]);
     }
 
@@ -2219,14 +2219,16 @@ mod tests {
         d.derived.iter().map(|x| (x.target.as_str(), x.rule.as_str())).collect()
     }
 
-    // Fails if the reasons of the VPC and its zones are not taken from the first part whose service
-    // has `vpc_reasons` in the rules data.
+    // Fails if the reasons of the VPC and its zones are not taken from every part whose service
+    // has `vpc_reasons` in the rules data, constraints before defaults, the services in the order
+    // of their keys, with one default for the number of zones: that of the first such service
+    // (issue #67).
     #[test]
-    fn vpc_reasons_come_from_the_first_part_that_has_them() {
+    fn vpc_reasons_come_from_every_part_that_has_them() {
         let src = crate::test_inputs::WEB_CASES.iter().find(|(n, _)| *n == "web-2az-ja").unwrap().1;
         let (_, d) = run(src);
-        assert_eq!(rules_of(&d, "vpc"), ["load-balancer-in-vpc"]);
-        assert_eq!(rules_of(&d, "az"), ["alb-spans-two-azs", "default-two-azs"]);
+        assert_eq!(rules_of(&d, "vpc"), ["load-balancer-in-vpc", "aurora-cluster-in-vpc"]);
+        assert_eq!(rules_of(&d, "az"), ["alb-spans-two-azs", "aurora-subnet-group-two-azs", "default-two-azs"]);
         // Other ids in the data: ECS, written after the load balancer, has them too.
         let services = include_str!("../../../../rules/aws/services.toml");
         let ecs_too = services.replace(
@@ -2246,12 +2248,19 @@ mod tests {
             .unwrap()
         };
         let def = crate::def::parse(src).unwrap();
+        // The defaults ECS names come after the constraints of the others.
         let (_, d) = infer(&def, &load(&ecs_too));
-        assert_eq!(rules_of(&d, "vpc"), ["load-balancer-in-vpc"]);
-        assert_eq!(rules_of(&d, "az"), ["alb-spans-two-azs", "default-two-azs"]);
+        assert_eq!(rules_of(&d, "vpc"), ["load-balancer-in-vpc", "aurora-cluster-in-vpc", "compute-in-private"]);
+        assert_eq!(rules_of(&d, "az"), ["alb-spans-two-azs", "aurora-subnet-group-two-azs", "database-in-private", "default-two-azs"]);
+        // Without the load balancer's, the default number is Aurora's, whose key comes before ECS's.
         let (_, d) = infer(&def, &load(&ecs_only));
-        assert_eq!(rules_of(&d, "vpc"), ["compute-in-private"]);
-        assert_eq!(rules_of(&d, "az"), ["database-in-private", "nat-per-az"]);
+        assert_eq!(rules_of(&d, "vpc"), ["aurora-cluster-in-vpc", "compute-in-private"]);
+        assert_eq!(rules_of(&d, "az"), ["aurora-subnet-group-two-azs", "database-in-private", "default-two-azs-for-database"]);
+        // The same rule named by two services is listed once.
+        let shared = services.replacen("az = [\"aurora-subnet-group-two-azs\"]", "az = [\"alb-spans-two-azs\"]", 1);
+        assert!(shared != services);
+        let (_, d) = infer(&def, &load(&shared));
+        assert_eq!(rules_of(&d, "az"), ["alb-spans-two-azs", "default-two-azs"]);
         // Without any part that has them, the definition stops as a rule the data lacks does.
         let aurora_line = "vpc_reasons = { vpc = \"aurora-cluster-in-vpc\", az = [\"aurora-subnet-group-two-azs\"], default_azs = \"default-two-azs-for-database\" }\n";
         assert_eq!(ecs_only.matches(aurora_line).count(), 1);
@@ -2312,7 +2321,9 @@ mod tests {
             ("region", "resources-inside-region-frame"),
             ("region", "default-region"),
             ("vpc", "load-balancer-in-vpc"),
+            ("vpc", "aurora-cluster-in-vpc"),
             ("az", "alb-spans-two-azs"),
+            ("az", "aurora-subnet-group-two-azs"),
             ("az", "default-two-azs"),
             ("subnet", "public-and-private-subnet-per-az"),
             ("cloudfront", "global-service-outside-region"),
@@ -2471,7 +2482,7 @@ mod tests {
         named_bucket_inferred(&m.unwrap(), &d);
     }
 
-    /// A web stack written with Aurora before the load balancer: the VPC's reasons come from Aurora.
+    /// A web stack written with Aurora before the load balancer.
     const AURORA_BEFORE_ALB: &str = "flows:\n  - ecs -> aurora\n  - user -> alb -> ecs\n";
     /// The same lines the other way round: the load balancer comes first.
     const ALB_BEFORE_AURORA: &str = "flows:\n  - user -> alb -> ecs\n  - ecs -> aurora\n";
@@ -2869,14 +2880,126 @@ mod tests {
         assert_eq!(d.errors[0].message, "`lambda -> internet` needs `lambda` in a VPC; connect it to a part in a private subnet");
     }
 
-    // Fails if the VPC's reasons are not taken from the first part written that has them.
+    // Fails if the VPC's reasons are not taken from every part written that has them (issue #67).
     #[test]
-    fn the_first_part_with_vpc_reasons_wins() {
+    fn every_part_with_vpc_reasons_gives_its_reasons() {
         let (_, d) = passes(crate::test_inputs::MIX_WEB);
-        assert_eq!(rules_of(&d, "vpc"), ["load-balancer-in-vpc"]);
-        assert_eq!(rules_of(&d, "az"), ["alb-spans-two-azs", "default-two-azs"]);
+        assert_eq!(rules_of(&d, "vpc"), ["load-balancer-in-vpc", "aurora-cluster-in-vpc"]);
+        assert_eq!(rules_of(&d, "az"), ["alb-spans-two-azs", "aurora-subnet-group-two-azs", "default-two-azs"]);
         let (_, d) = passes(crate::test_inputs::MIX_SMALLEST);
         assert_eq!(rules_of(&d, "vpc"), ["aurora-cluster-in-vpc"]);
+        assert_eq!(rules_of(&d, "az"), ["aurora-subnet-group-two-azs", "default-two-azs-for-database"]);
+    }
+
+    // Fails if a VPC part written after the first one that names reasons for the VPC loses its
+    // reasons, so that EC2 written before Aurora hides the constraint that Aurora's subnets cover
+    // two zones (issue #67), or if a definition with EC2 alone loses its reasons, or if a default
+    // for the number of zones is given when the definition gives the number.
+    #[test]
+    fn the_zones_list_the_constraints_of_every_part() {
+        let both = ["aurora-cluster-in-vpc", "ec2-instance-in-subnet"];
+        for src in ["flows:\n  - ec2 -> aurora\n", "flows:\n  - ec2 -> aurora\n  - ec2 -> s3\nchoose:\n  route.ec2.s3: endpoint\n"] {
+            let (_, d) = passes(src);
+            assert_eq!(rules_of(&d, "vpc"), both, "{src}");
+            assert_eq!(rules_of(&d, "az"), ["aurora-subnet-group-two-azs", "subnet-in-one-az", "default-two-azs-for-database"], "{src}");
+        }
+        for azs in ["2", "3"] {
+            let (_, d) = passes(&format!("flows:\n  - ec2 -> aurora\nset:\n  azs: {azs}\n"));
+            assert_eq!(rules_of(&d, "vpc"), both);
+            assert_eq!(rules_of(&d, "az"), ["aurora-subnet-group-two-azs", "subnet-in-one-az"]);
+        }
+        let (_, d) = passes("flows:\n  - ec2 -> rds\n");
+        assert_eq!(rules_of(&d, "vpc"), ["ec2-instance-in-subnet", "db-instance-in-vpc"]);
+        assert_eq!(rules_of(&d, "az"), ["subnet-in-one-az", "db-subnet-group-two-azs", "default-two-azs-for-instances"]);
+        // EC2 alone.
+        let (_, d) = passes("flows:\n  - ec2 -> internet\n");
+        assert_eq!(rules_of(&d, "vpc"), ["ec2-instance-in-subnet"]);
+        assert_eq!(rules_of(&d, "az"), ["subnet-in-one-az", "default-two-azs-for-instances"]);
+        let (_, d) = passes("flows:\n  - ec2 -> internet\nset:\n  azs: 3\n");
+        assert_eq!(rules_of(&d, "az"), ["subnet-in-one-az"]);
+        // A load balancer, EC2, Aurora and RDS together.
+        let (_, d) = passes("flows:\n  - user -> alb -> ec2 -> rds\n  - alb -> ecs -> aurora\n");
+        assert_eq!(rules_of(&d, "vpc"), ["load-balancer-in-vpc", "aurora-cluster-in-vpc", "ec2-instance-in-subnet", "db-instance-in-vpc"]);
+        assert_eq!(
+            rules_of(&d, "az"),
+            ["alb-spans-two-azs", "aurora-subnet-group-two-azs", "subnet-in-one-az", "db-subnet-group-two-azs", "default-two-azs"]
+        );
+    }
+
+    /// The reasons of every target archwire added, such as the frames and the gateways, by target.
+    fn added_reasons(d: &Diagnostics) -> std::collections::BTreeMap<String, Vec<String>> {
+        let mut out: std::collections::BTreeMap<String, Vec<String>> = std::collections::BTreeMap::new();
+        for x in d.derived.iter().filter(|x| x.added) {
+            out.entry(x.target.clone()).or_default().push(x.rule.clone());
+        }
+        out
+    }
+
+    /// Every order of the lines, in a fixed order: all of them for up to five lines, else the
+    /// first 120 the same walk gives.
+    fn orders(lines: &[&str]) -> Vec<Vec<String>> {
+        fn walk(rest: &mut Vec<String>, done: &mut Vec<String>, out: &mut Vec<Vec<String>>) {
+            if out.len() >= 120 {
+                return;
+            }
+            if rest.is_empty() {
+                out.push(done.clone());
+                return;
+            }
+            for i in 0..rest.len() {
+                let l = rest.remove(i);
+                done.push(l.clone());
+                walk(rest, done, out);
+                done.pop();
+                rest.insert(i, l);
+            }
+        }
+        let mut out = Vec::new();
+        walk(&mut lines.iter().map(|l| l.to_string()).collect(), &mut Vec::new(), &mut out);
+        out
+    }
+
+    // Fails if writing the flow lines of a definition in another order changes the reasons of a
+    // frame or a part archwire added (issue #67): with EC2, ECS, Aurora, RDS, a function attached
+    // to the VPC and a load balancer in several orders, with and without the number of zones.
+    #[test]
+    fn the_reasons_of_added_parts_do_not_depend_on_the_order_of_the_lines() {
+        let defs: [&[&str]; 7] = [
+            &["ec2 -> aurora", "ec2 -> s3"],
+            &["user -> alb -> ec2 -> aurora", "ec2 -> internet"],
+            &["user -> cloudfront -> alb -> ecs.web -> aurora.web", "alb -> ec2.admin -> rds.admin", "cloudfront -> s3"],
+            &["user -> apigateway(http) -> lambda -> rds(mysql)", "user -> alb -> ecs -> aurora", "lambda -> s3", "ecs -> internet"],
+            &["ec2 -> rds", "user -> apigateway(http) -> lambda -> aurora", "lambda ~> cloudwatch", "ec2 -> internet"],
+            &[
+                "user -> cloudfront -> alb -> ecs(fargate) -> aurora",
+                "cloudfront -> s3",
+                "ecs -> dynamodb",
+                "user -> apigateway(http) -> lambda.api -> aurora",
+                "ecs ~> cloudwatch",
+            ],
+            &["user -> alb -> ec2 -> rds", "alb -> ecs -> aurora", "ecs -> internet"],
+        ];
+        let (mut compared, mut differ) = (0usize, Vec::new());
+        for lines in defs {
+            for set in ["", "set:\n  azs: 3\n", "set:\n  lang: ja\n  nat: single\n"] {
+                let src = |ls: &[String]| format!("flows:\n{}{set}", ls.iter().map(|l| format!("  - {l}\n")).collect::<String>());
+                let first: Vec<String> = lines.iter().map(|l| l.to_string()).collect();
+                let (m, want) = run(&src(&first));
+                assert!(m.is_some() && want.errors.is_empty(), "{}: {:?}", src(&first), want.errors);
+                let want = added_reasons(&want);
+                assert!(want.contains_key("az") && want.contains_key("vpc"), "{}", src(&first));
+                for order in orders(lines) {
+                    let (m, d) = run(&src(&order));
+                    assert!(m.is_some() && d.errors.is_empty(), "{}: {:?}", src(&order), d.errors);
+                    compared += 1;
+                    if added_reasons(&d) != want {
+                        differ.push(format!("{}\n{:?}\n{:?}", src(&order), added_reasons(&d), want));
+                    }
+                }
+            }
+        }
+        assert!(compared > 300, "{compared}");
+        assert!(differ.is_empty(), "{} orders differ:\n{}", differ.len(), differ.join("\n"));
     }
 
     // Fails if the route hole of a named attached function cannot be answered by its bracketed id.
@@ -2894,15 +3017,16 @@ mod tests {
         assert_eq!(d.errors[0].allowed, ["route.ecs.dynamodb", "route.[lambda.api].s3"]);
     }
 
-    // Fails if the VPC's reasons are not taken from the first part written that has them when
-    // Aurora comes before the load balancer, or if the order of the lines changes the parts and lines.
+    // Fails if the VPC's reasons change with whether Aurora or the load balancer is written first
+    // (issue #67), or if the order of the lines changes the parts and lines.
     #[test]
-    fn aurora_written_first_gives_the_vpc_its_reasons() {
+    fn aurora_written_first_gives_the_vpc_the_same_reasons() {
         let vpc_az = |d: &Diagnostics| d.derived.iter().filter(|x| x.target == "vpc" || x.target == "az").map(|x| x.rule.clone()).collect::<Vec<_>>();
+        let both = ["load-balancer-in-vpc", "aurora-cluster-in-vpc", "alb-spans-two-azs", "aurora-subnet-group-two-azs", "default-two-azs"];
         let (first, d) = passes(AURORA_BEFORE_ALB);
-        assert_eq!(vpc_az(&d), ["aurora-cluster-in-vpc", "aurora-subnet-group-two-azs", "default-two-azs-for-database"]);
+        assert_eq!(vpc_az(&d), both);
         let (second, d) = passes(ALB_BEFORE_AURORA);
-        assert_eq!(vpc_az(&d), ["load-balancer-in-vpc", "alb-spans-two-azs", "default-two-azs"]);
+        assert_eq!(vpc_az(&d), both);
         // Each node and line by its id: where it is, its role and its label.
         let nodes = |m: &Model| {
             let mut v: Vec<_> = m.nodes.iter().map(|n| (n.id.clone(), format!("{:?}", n.area), n.az, n.role.clone(), n.added)).collect();
@@ -3593,13 +3717,14 @@ mod tests {
         }
 
         // Fails if a definition with both Aurora and RDS loses the writer and readers of the one
-        // or the primary and standby of the other, or the VPC reasons do not come from the first.
+        // or the primary and standby of the other, or the VPC reasons do not come from all three.
         #[test]
         fn aurora_and_rds_in_one_definition() {
             let (m, d) = passes("flows:\n  - user -> alb -> ecs -> aurora\n  - ecs -> rds\nset:\n  azs: 3\n");
             let roles: Vec<_> = m.nodes.iter().filter(|n| n.role.is_some()).map(|n| (n.id.as_str(), n.role.as_deref().unwrap())).collect();
             assert_eq!(roles, [("aurora-1a", "writer"), ("aurora-1c", "reader"), ("aurora-1d", "reader"), ("rds-1a", "primary"), ("rds-1c", "standby")]);
-            assert_eq!(rules_of(&d, "vpc"), ["load-balancer-in-vpc"]);
+            assert_eq!(rules_of(&d, "vpc"), ["load-balancer-in-vpc", "aurora-cluster-in-vpc", "db-instance-in-vpc"]);
+            assert_eq!(rules_of(&d, "az"), ["alb-spans-two-azs", "aurora-subnet-group-two-azs", "db-subnet-group-two-azs"]);
             assert_eq!(rules_of(&d, "aurora"), ["database-in-private", "aurora-writer-reader"]);
             assert_eq!(rules_of(&d, "rds"), PLACE);
             assert!(m.edges.iter().any(|e| e.from == "aurora-1a" && e.to == "aurora-1d" && e.label == "replication"));
