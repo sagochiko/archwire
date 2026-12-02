@@ -500,11 +500,12 @@ mod tests {
         }
     }
 
-    /// The lines the new layout cannot draw clear in the crowded definitions, by axis. Down:
-    /// CROWDED_S3_JA's side line from the load balancer to S3. Right: CROWDED_SIDE_EN's line from
-    /// ECS in the second zone to S3. No more than these may break, and each is named in a note.
+    /// The lines the new layout cannot draw clear in the crowded definitions, by axis. Right:
+    /// CROWDED_SIDE_EN's line from ECS in the second zone to S3. Down, CROWDED_S3_JA's side line
+    /// from the load balancer to S3 is drawn clear with the denser lanes, with three more
+    /// crossings. No more than these may break, and each is named in a note.
     pub(crate) const CROWDED_BROKEN: [(&str, model::Axis, &[&str]); 4] = [
-        ("s3-ja", model::Axis::Down, &["edge-alb-to-s3"]),
+        ("s3-ja", model::Axis::Down, &[]),
         ("side-en", model::Axis::Down, &[]),
         ("s3-ja", model::Axis::Right, &[]),
         ("side-en", model::Axis::Right, &["edge-ecs-1c-to-s3"]),

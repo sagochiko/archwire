@@ -186,8 +186,8 @@ impl Ctx<'_> {
 ///
 /// The lines are drawn with the search's usual lanes first. When that leaves a line or a label
 /// named in a note, and no more than `REDRAW_AT_MOST` such notes, they are drawn again with more lanes in each wide gap (`Lanes::Dense`), and
-/// that drawing is kept when it brings no note the first does not have, has fewer notes, and its
-/// lines cross one another no more often. The usual lanes give one gap three lanes, so a fourth
+/// that drawing is kept when it brings no note the first does not have, has fewer notes, and
+/// either its lines cross one another no more often or it leaves no line or label named in a note. The usual lanes give one gap three lanes, so a fourth
 /// line turning in it goes round another way, and its detour can take the room of the other
 /// lines' labels: in a column of parts right of the VPC whose top part has the widest name, every
 /// line to a lower part turns down in the one gap between the VPC and that name. A drawing without
@@ -197,9 +197,12 @@ pub fn route_planned(model: &Model, layout: &Layout, rules: &Rules, plans: &[Lin
     if faults == 0 || faults > REDRAW_AT_MOST {
         return (wires, notes);
     }
-    let (dense_wires, dense_notes, _) = route_with(model, layout, rules, plans, Lanes::Dense);
+    let (dense_wires, dense_notes, dense_faults) = route_with(model, layout, rules, plans, Lanes::Dense);
     let fewer = no_new_note(&notes, &dense_notes) && dense_notes.len() < notes.len();
-    if fewer && crossings_of(layout, &dense_wires) <= crossings_of(layout, &wires) {
+    // A drawing that leaves every line and label clear is kept even when its lines cross more
+    // often: a crossing reads, a line over an icon or a label does not, and the first drawing's
+    // crossings count the lines it could not place, drawn over what they should go round.
+    if fewer && (dense_faults == 0 || crossings_of(layout, &dense_wires) <= crossings_of(layout, &wires)) {
         (dense_wires, dense_notes)
     } else {
         (wires, notes)
