@@ -1,7 +1,7 @@
 {
   "versions": {
     "archwire": "0.1.1",
-    "rules": "2026.12.03"
+    "rules": "2026.12.04"
   },
   "derived": [
     {
@@ -35,6 +35,14 @@
       "rule": "ec2-instance-in-subnet",
       "reason": "Amazon EC2 のインスタンスはサブネットに起動され、そのサブネットに関連付けられたアベイラビリティゾーンで動くので、VPC を描く。",
       "source": "https://aws.amazon.com/vpc/faqs/"
+    },
+    {
+      "target": "az",
+      "added": true,
+      "kind": "constraint",
+      "rule": "subnet-in-one-az",
+      "reason": "サブネットはそれぞれ1つのアベイラビリティゾーンの中に収まらなければならず、ゾーンをまたげないので、各サブネットをそのアベイラビリティゾーンの枠の中に描く。",
+      "source": "https://docs.aws.amazon.com/vpc/latest/userguide/configure-subnets.html"
     },
     {
       "target": "az",
