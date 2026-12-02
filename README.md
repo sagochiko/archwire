@@ -106,7 +106,7 @@ The skill tells the agent to read `archwire list` before writing, to ask you whe
 
 ## Supported architectures
 
-- A Web architecture with an Application Load Balancer, ECS or EC2, and Aurora (MySQL or PostgreSQL compatible, if written) or RDS (MySQL, PostgreSQL, MariaDB, Oracle or SQL Server, if written; drawn as a Multi-AZ DB instance deployment with a primary and a standby), in one VPC with two or three Availability Zones; a Lambda function can also be a target of the load balancer
+- A Web architecture with an Application Load Balancer, ECS, EKS or EC2, and Aurora (MySQL or PostgreSQL compatible, if written) or RDS (MySQL, PostgreSQL, MariaDB, Oracle or SQL Server, if written; drawn as a Multi-AZ DB instance deployment with a primary and a standby), in one VPC with two or three Availability Zones; a Lambda function can also be a target of the load balancer
 - An API without a VPC, with CloudFront, S3, API Gateway, Lambda, DynamoDB and Cognito
 - Both in one definition, with a Lambda function that reaches Aurora or RDS drawn in the VPC
 - A flow from detection to notification, from GuardDuty, Inspector, Security Hub, Config or CloudTrail to EventBridge, SNS, Step Functions or Systems Manager, and the configuration history Config delivers to S3
@@ -117,7 +117,10 @@ The skill tells the agent to read `archwire list` before writing, to ask you whe
 - Route 53 attached to a CloudFront distribution, drawn as an association because DNS only answers the name and the users' traffic does not pass through it
 - Events between EventBridge, SNS, SQS, Lambda and S3, such as a queue between two functions, a topic fanned out to queues, event notifications from a bucket, events a bucket sends to EventBridge, flows that start at a bucket without users, the stream of a DynamoDB table, or events a function sends to an event bus
 - EC2 instances in private subnets that start flows of their own
-- A CI/CD pipeline with CodePipeline, CodeBuild, CodeDeploy and ECR, from an S3 source bucket to ECS, EC2 or a Lambda function, with CodePipeline's own deploy actions or through CodeDeploy, drawn in a frame of its own beside the VPC. CodeCommit, sources outside AWS such as GitHub, the switch between target groups in a blue/green deployment, CodeBuild in a VPC, a function pulling its image from ECR and the pipeline's artifact bucket are not drawn
+- A CI/CD pipeline with CodePipeline, CodeBuild, CodeDeploy and ECR, from an S3 source bucket to ECS, EC2 or a Lambda function, with CodePipeline's own deploy actions or through CodeDeploy, drawn in a frame of its own beside the VPC; CodePipeline also deploys to EKS. CodeCommit, sources outside AWS such as GitHub, the switch between target groups in a blue/green deployment, CodeBuild in a VPC, a function pulling its image from ECR and the pipeline's artifact bucket are not drawn
+- EKS drawn once in each private subnet like ECS, to show where its workloads run; the control plane, node groups and Pods are not drawn
+- A Glue crawler and ETL job started by a Lambda function or Step Functions, reading and writing S3 and sending their state changes to EventBridge, with the Glue Data Catalog attached
+- A Data Firehose stream that EC2, ECS, EKS, a Lambda function or a CloudWatch Logs subscription filter puts records into, delivering to S3 through a transformation function
 
 A diagram has at most one VPC. The Region is `ap-northeast-1`, the only one in this version. Labels are in English, or in Japanese with `lang: ja` under `set`. Diagrams run from top to bottom, or from left to right with `direction: right`. Every service and setting is listed in [Writing a definition](https://github.com/sagochiko/archwire/blob/main/docs/definition.md#services).
 

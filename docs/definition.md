@@ -34,7 +34,7 @@ The order of the lines changes the diagram only through the main flows and throu
 
 ### With a VPC or without
 
-A definition that writes a service that sits in a VPC (`alb`, `ecs`, `ec2`, `aurora` or `rds`) is drawn with one VPC, as described under [Definitions with a VPC](#definitions-with-a-vpc). A definition without them is drawn without a VPC, as described under [Definitions without a VPC](#definitions-without-a-vpc). Which settings may be written depends on this, see [set](#set).
+A definition that writes a service that sits in a VPC (`alb`, `ecs`, `eks`, `ec2`, `aurora` or `rds`) is drawn with one VPC, as described under [Definitions with a VPC](#definitions-with-a-vpc). A definition without them is drawn without a VPC, as described under [Definitions without a VPC](#definitions-without-a-vpc). Which settings may be written depends on this, see [set](#set).
 
 The other services can be written in either. In a definition with a VPC, a Lambda function that sends a main flow to Aurora or RDS is attached to the VPC, as described under [A function attached to the VPC](#a-function-attached-to-the-vpc). Every other part of those services is drawn outside the VPC, as it would be without one.
 
@@ -50,6 +50,7 @@ The other services can be written in either. In a definition with a VPC, a Lambd
 | `route53` | Amazon Route 53. Only as `route53 -- cloudfront` | | in the AWS Cloud frame, outside the Region |
 | `alb` | Application Load Balancer | | in the VPC, spanning the public subnets |
 | `ecs` | Amazon ECS | `fargate` | in the VPC, in each private subnet |
+| `eks` | Amazon EKS, drawn as the place its workloads run | `fargate` | in the VPC, in each private subnet |
 | `ec2` | Amazon EC2 | | in the VPC, in each private subnet |
 | `aurora` | Amazon Aurora | `mysql`, `postgresql` | in the VPC, the writer and readers in the private subnets |
 | `rds` | Amazon RDS, drawn as a Multi-AZ DB instance deployment | `mariadb`, `mysql`, `oracle`, `postgresql`, `sqlserver` | in the VPC, the primary in the private subnet of the first zone and the standby in that of the second |
@@ -69,7 +70,9 @@ The other services can be written in either. In a definition with a VPC, a Lambd
 | `stepfunctions` | AWS Step Functions | | in the Region |
 | `ssm` | AWS Systems Manager | | in the Region |
 | `athena` | Amazon Athena | | in the Region |
-| `glue` | AWS Glue Data Catalog. Only as `glue -- athena` | | in the Region |
+| `glue` | AWS Glue Data Catalog. Only as `glue -- athena`, `glue -- gluecrawler`, `glue -- gluejob` or `glue -- firehose` | | in the Region |
+| `gluecrawler` | AWS Glue crawler | | in the Region |
+| `gluejob` | AWS Glue ETL job | | in the Region |
 | `kms` | AWS KMS key. Only as `kms -- s3` or `kms -- dynamodb` | | in the Region |
 | `securitylake` | Amazon Security Lake | | in the Region |
 | `sqs` | Amazon SQS | | in the Region |
@@ -78,10 +81,11 @@ The other services can be written in either. In a definition with a VPC, a Lambd
 | `codebuild` | AWS CodeBuild | | in the Region; with a VPC, in the CI/CD pipeline frame beside the VPC |
 | `codedeploy` | AWS CodeDeploy | | in the Region; with a VPC, in the CI/CD pipeline frame beside the VPC |
 | `ecr` | Amazon ECR | | in the Region; with a VPC, in the CI/CD pipeline frame beside the VPC |
+| `firehose` | Amazon Data Firehose | | in the Region |
 
 The Internet Gateway and the NAT gateways are added by archwire and cannot be written. Writing `nat` is `UNKNOWN_SERVICE`.
 
-A kind is written once or on every mention of the part. `ecs(fargate)` on one line and plain `ecs` on another are the same part, and both get the kind. Two different kinds for one part are the error `CONFLICTING_OPTION`. `fargate` changes the icon's label to Amazon ECS (Fargate). `mysql` and `postgresql` change the name of the Aurora writer and readers to Amazon Aurora MySQL or Amazon Aurora PostgreSQL; the icon, the place and the lines stay those of plain `aurora`, which can still be written without a kind. `http` and `rest` change the label of API Gateway to Amazon API Gateway with HTTP API or REST API on the next line. Leaving out the kind of `apigateway` leaves a hole, see [The kind of API Gateway](#the-kind-of-api-gateway).
+A kind is written once or on every mention of the part. `ecs(fargate)` on one line and plain `ecs` on another are the same part, and both get the kind. Two different kinds for one part are the error `CONFLICTING_OPTION`. `fargate` changes the icon's label to Amazon ECS (Fargate), and on `eks` to Amazon EKS (Fargate); the EKS icon stays the same. `mysql` and `postgresql` change the name of the Aurora writer and readers to Amazon Aurora MySQL or Amazon Aurora PostgreSQL; the icon, the place and the lines stay those of plain `aurora`, which can still be written without a kind. `http` and `rest` change the label of API Gateway to Amazon API Gateway with HTTP API or REST API on the next line. Leaving out the kind of `apigateway` leaves a hole, see [The kind of API Gateway](#the-kind-of-api-gateway).
 
 A certificate used with CloudFront lives in US East (N. Virginia), whatever Region the diagram shows, so archwire draws `acm` outside the Region frame with `us-east-1` on the line under its name, and records the reason with its AWS source.
 
@@ -90,6 +94,8 @@ A certificate attached to a load balancer, `acm -- alb`, is drawn inside the Reg
 A KMS key attached to a bucket or a table, `kms -- s3` or `kms -- dynamodb`, is drawn inside the Region frame, with or without a VPC, and joined to the bucket or table by a dashed line labelled Encryption key. It stands for the key the bucket or table is encrypted with. One `kms` may be attached to both S3 and DynamoDB, and a key can be named like any other part (`kms.assets -- s3`). A key cannot be attached to Aurora, ECS, Lambda or any other service, see [What this version does not draw](limits.md#what-this-version-does-not-draw).
 
 Route 53 attached to a distribution, `route53 -- cloudfront`, is drawn in the AWS Cloud frame outside the Region, next to CloudFront like WAF and Certificate Manager, and joined to it by a dashed line labelled Alias record. It stands for the DNS record that points a domain name at the distribution. DNS only answers the name, and the users' traffic does not pass through Route 53, so it is drawn as an association and not on the main flow: `user -> route53` and `route53 -> cloudfront` stop with `UNSUPPORTED`. One `route53` may be attached to several distributions, and it can be named like any other part (`route53.apex -- cloudfront`). Route 53 cannot be attached to a load balancer or API Gateway, see [What this version does not draw](limits.md#what-this-version-does-not-draw).
+
+Amazon EKS, `eks`, is placed like ECS: once in the private subnet of each Availability Zone. Each copy shows where the cluster's workloads run in that zone; it is not the unit of a node group, which spans the subnets it is given. The control plane, node groups, Pods and Kubernetes Services are not drawn. EKS accepts the same connections as ECS, except CodeDeploy: `codepipeline -> eks` is CodePipeline's Amazon EKS deploy action, and `codedeploy -> eks` stops with `UNSUPPORTED`. The part gets `eks-workload-in-private`, a default, for its subnets, and gives the VPC `eks-cluster-in-vpc` and the zones `eks-subnets-two-azs`, both constraints.
 
 ### Naming parts
 
@@ -256,6 +262,38 @@ The accepted connections are listed pair by pair in `rules/aws/links.toml`, and 
 | `codepipeline` | `->` | `ec2` | Deploy |
 | `codepipeline` | `->` | `s3` | Deploy |
 | `ecs` | `->` | `ecr` | Pull image |
+| `alb` | `->` | `eks` | HTTP |
+| `eks` | `->` | `aurora` | Read/Write to the writer, Read to a reader |
+| `eks` | `->` | `rds` | Read/Write |
+| `eks` | `->` | `s3` | Read/Write |
+| `eks` | `->` | `dynamodb` | Read/Write |
+| `eks` | `->` | `cloudwatch` | Logs and metrics |
+| `eks` | `->` | `internet` | Outbound |
+| `eks` | `->` | `sqs` | Send messages |
+| `eks` | `->` | `sns` | Publish |
+| `eks` | `->` | `secretsmanager` | Get secrets |
+| `eks` | `->` | `ecr` | Pull image |
+| `eks` | `~>` | `s3` | Logs |
+| `eks` | `~>` | `cloudwatch` | Logs and metrics |
+| `codepipeline` | `->` | `eks` | Deploy |
+| `lambda` | `->` | `gluecrawler` | Start crawler |
+| `gluecrawler` | `->` | `s3` | Crawl |
+| `lambda` | `->` | `gluejob` | Start job run |
+| `stepfunctions` | `->` | `gluejob` | Start job run |
+| `gluejob` | `->` | `s3` | Read/Write |
+| `gluecrawler` | `->` | `eventbridge` | State changes |
+| `gluejob` | `->` | `eventbridge` | State changes |
+| `glue` | `--` | `gluecrawler` | Table definitions |
+| `glue` | `--` | `gluejob` | Table definitions |
+| `ec2` | `->` | `firehose` | Put records |
+| `ecs` | `->` | `firehose` | Put records |
+| `eks` | `->` | `firehose` | Put records |
+| `lambda` | `->` | `firehose` | Put records |
+| `cloudwatch` | `->` | `firehose` | Subscription filter |
+| `firehose` | `->` | `s3` | Delivery |
+| `firehose` | `->` | `lambda` | Transform records |
+| `firehose` | `~>` | `cloudwatch` | Logs and metrics |
+| `glue` | `--` | `firehose` | Schema |
 
 A pair means the services, whatever the parts are named: `lambda.resize -> s3.uploads` is the pair `lambda -> s3`.
 
@@ -272,6 +310,10 @@ Events between EventBridge, SNS, SQS, Lambda and S3 are main flows. `eventbridge
 `stepfunctions -> lambda`, `stepfunctions -> sns`, `stepfunctions -> sqs`, `stepfunctions -> dynamodb` and `stepfunctions -> ssm` are tasks of a state machine calling those services. `apigateway -> stepfunctions` is an API that starts an execution of the state machine, from an HTTP API or a REST API, so an API can start a workflow without a function in between: `- user -> apigateway(http) -> stepfunctions -> dynamodb`. A state machine is not a starting point; write the API or the EventBridge rule that starts it. A service calling a load balancer (`ecs -> alb`), the users resolving a name in Route 53 (`user -> route53`) and API Gateway sending to ECS (`apigateway -> ecs`) are not accepted.
 
 A CI/CD pipeline is drawn with CodePipeline, CodeBuild, CodeDeploy and ECR. `s3 -> codepipeline` is a bucket used as the pipeline's source action; CodePipeline is a starting point, so a pipeline can be written without its source, as in `- codepipeline -> codebuild -> ecr`. `codepipeline -> codebuild` is CodeBuild as the pipeline's build action, and `codebuild -> ecr` a build that pushes the image it builds to an ECR repository. `codepipeline -> codedeploy` is CodeDeploy as the pipeline's deploy action, and `codedeploy -> ecs`, `codedeploy -> ec2` and `codedeploy -> lambda` the three compute platforms CodeDeploy deploys to. `codepipeline -> ecs`, `codepipeline -> ec2`, `codepipeline -> lambda` and `codepipeline -> s3` are the pipeline's own deploy actions for Amazon ECS, Amazon EC2, AWS Lambda and Amazon S3. AWS documents the Amazon EC2 and AWS Lambda deploy actions as supported only for V2 type pipelines; archwire does not draw the pipeline's type. A function a pipeline deploys to is drawn in the VPC only when it sends a main flow to `aurora` or `rds`, as any function is. The image pull is written in the direction of the traffic, from the service that pulls the image to the repository: `ecs -> ecr`, and the arrow points from ECS to ECR; some AWS diagrams draw the arrow from ECR to ECS instead. From a private subnet it leaves a route to choose like the other lines out of the VPC, `route.ecs.ecr` answered `endpoint` or `nat`. `ecr -> ecs`, `codebuild -> ecs`, `codedeploy -> s3` and `lambda -> ecr` stop with `UNSUPPORTED`. How the pipeline is placed is described under [How the parts are laid out with a VPC](#how-the-parts-are-laid-out-with-a-vpc).
+
+AWS Glue's crawler and ETL job are drawn in the Region outside the VPC, one each, apart from the Data Catalog, `glue`. `lambda -> gluecrawler` and `lambda -> gluejob` are a function starting a crawler or a job run, and `stepfunctions -> gluejob` a Step Functions task starting a job run. `gluecrawler -> s3` is a crawler crawling a bucket, and `gluejob -> s3` a job reading from and writing to buckets. `gluecrawler -> eventbridge` and `gluejob -> eventbridge` are the state change events AWS Glue sends to EventBridge, whose rules then send them on, such as `- gluecrawler -> eventbridge -> lambda.etl -> gluejob -> s3.processed`. `glue -- gluecrawler` and `glue -- gluejob` attach the Data Catalog whose tables the crawler creates and the job uses. A rule that targets a job (`eventbridge -> gluejob`), a job reaching Aurora or RDS (`gluejob -> aurora`, `gluejob -> rds`), and a crawler or a job writing on a main flow to the Data Catalog (`gluecrawler -> glue`) stop with `UNSUPPORTED`. A crawler that crawls the bucket whose event started it, `s3.raw -> lambda -> gluecrawler -> s3.raw`, closes a loop of main flows and stops with `UNSUPPORTED` too.
+
+Amazon Data Firehose, `firehose`, is drawn in the Region outside the VPC. `ec2 -> firehose`, `ecs -> firehose`, `eks -> firehose` and `lambda -> firehose` are an application putting records into a Firehose stream; from a private subnet, or from a function attached to the VPC, the line leaves a route to choose, `endpoint` or `nat`, like the other lines out of the VPC. `cloudwatch -> firehose` is a CloudWatch Logs subscription filter sending log events to the stream. `firehose -> s3` is the delivery to a bucket, and `firehose -> lambda` the function Firehose invokes to transform the records; the arrow points from Firehose to the function, because Firehose invokes it. `glue -- firehose` attaches the Data Catalog table whose schema Firehose uses to convert the record format, and `firehose ~> cloudwatch` is the stream's logs and metrics. A web ACL sending its logs (`waf -> firehose`), a rule targeting a stream (`eventbridge -> firehose`), and delivery to anything but S3 and a function stop with `UNSUPPORTED`.
 
 `ecs -> secretsmanager`, `ec2 -> secretsmanager` and `lambda -> secretsmanager` are a service, an instance or a function reading a secret, drawn from the part that reads it to Secrets Manager inside the Region frame. From a part in a private subnet, including a function attached to the VPC, the line leaves a route to choose like its other lines out of the VPC, `route.ecs.secretsmanager` answered `endpoint` or `nat`; a function outside the VPC reads it without a route. Secrets Manager is not attached to a part with `--`, because an association line would not show how a private subnet reaches it. The secret Aurora keeps for its master user (`aurora -> secretsmanager`), a rotation function (`secretsmanager -> lambda`) and a KMS key on a secret (`kms -- secretsmanager`) are not drawn.
 
@@ -312,7 +354,7 @@ A main flow from a part in a private subnet to a part in the Region outside the 
 
 ## Definitions with a VPC
 
-archwire adds what the path needs and lays the parts out as described under [How the parts are laid out with a VPC](#how-the-parts-are-laid-out-with-a-vpc). Public subnets are drawn when a part goes in one: the load balancer, or the NAT gateways. Private subnets are drawn when a part goes in one: ECS, EC2, Aurora, RDS, or a function attached to the VPC. The Internet Gateway is added for an internet-facing load balancer, and for traffic going out to the internet. A note in the report says that auxiliary flows are not given a network route.
+archwire adds what the path needs and lays the parts out as described under [How the parts are laid out with a VPC](#how-the-parts-are-laid-out-with-a-vpc). Public subnets are drawn when a part goes in one: the load balancer, or the NAT gateways. Private subnets are drawn when a part goes in one: ECS, EKS, EC2, Aurora, RDS, or a function attached to the VPC. The Internet Gateway is added for an internet-facing load balancer, and for traffic going out to the internet. A note in the report says that auxiliary flows are not given a network route.
 
 `internet` is never drawn. `ecs -> internet` says the ECS tasks make outbound requests; `ec2 -> internet`, `aurora -> internet` and `lambda -> internet` for a function attached to the VPC say the same. archwire adds a NAT gateway in each public subnet, one per Availability Zone unless `nat` is `single`, and the lines from each copy of the part to the NAT gateway in its zone and on to the Internet Gateway, all labelled "Outbound". Parts that go out share the same NAT gateways.
 
@@ -351,7 +393,7 @@ archwire does not draw RDS Proxy: the line from a function to Aurora or RDS goes
 
 Outside the VPC, the parts are laid out as in a definition without a VPC (see [How the parts are laid out](#how-the-parts-are-laid-out)), in the direction `set.direction` gives: from top to bottom, or from left to right with `direction: right`. Users and CloudFront come first, then the Region frame, which holds the VPC and the Regional services. The VPC takes a place in its rank like one large part, and comes first in that rank. When no main flow enters or leaves the VPC, as in `- ec2 -> internet` or `- ec2 -> aurora` alone, the VPC is the first rank. So S3 in `cloudfront -> s3` goes to the right of the VPC in a top-to-bottom diagram, and below it in a left-to-right one. A Regional part that flows into the VPC, such as API Gateway in `apigateway -> lambda` with the function attached, comes in a rank before the VPC, and so does a starting point that sends a main flow straight into it, such as the bucket in `- s3 -> lambda -> aurora` (the acceptance case `tests/cases/s3-vpc-ja`). A part that only parts inside the VPC connect to and that sends no main flow into it, such as CloudWatch in `ecs ~> cloudwatch`, goes to the right of the VPC in both directions.
 
-The inside of the VPC is the same in both directions. The Availability Zones stand side by side, and in each zone the public subnet is above the private one. Inside the subnets the main flows run from top to bottom, so in `alb -> ecs -> aurora` ECS is above Aurora. ECS, EC2 and a function attached to the VPC get a copy in each zone. Aurora's writer is in the first zone and its readers in the zones after it. RDS is drawn as a Multi-AZ DB instance deployment: the primary is in the first zone and the standby in the second, and with three zones the third has no copy of it. The standby does not serve reads, so every line written to or from RDS joins the primary only, and a dashed line labelled Synchronous replication runs from the primary to the standby. RDS gets three reasons: `db-instance-in-private` and `multi-az-db-instance-by-default`, defaults, for its subnets and for drawing a primary and a standby, and `multi-az-standby-serves-no-reads`, a constraint, for the lines.
+The inside of the VPC is the same in both directions. The Availability Zones stand side by side, and in each zone the public subnet is above the private one. Inside the subnets the main flows run from top to bottom, so in `alb -> ecs -> aurora` ECS is above Aurora. ECS, EKS, EC2 and a function attached to the VPC get a copy in each zone. Aurora's writer is in the first zone and its readers in the zones after it. RDS is drawn as a Multi-AZ DB instance deployment: the primary is in the first zone and the standby in the second, and with three zones the third has no copy of it. The standby does not serve reads, so every line written to or from RDS joins the primary only, and a dashed line labelled Synchronous replication runs from the primary to the standby. RDS gets three reasons: `db-instance-in-private` and `multi-az-db-instance-by-default`, defaults, for its subnets and for drawing a primary and a standby, and `multi-az-standby-serves-no-reads`, a constraint, for the lines.
 
 When no line comes down into the private subnets from above, which is when the VPC has no public subnet, nothing spans the zones and no line from outside the VPC enters a private part, the parts stand in the middle of their private subnet, with as much room on the left as on the right. When lines run between private parts, as in `ec2 -> aurora`, each subnet is made wider by the same amount on both sides, so that the labels beside those lines, and the label of the replication line to the next zone, stay inside the subnet. Otherwise the first column keeps to the right of the zone's and the subnet's names, so that the lines coming down pass them. The acceptance case `tests/cases/ec2-aurora-ja` shows EC2 above Aurora in the middle of the subnets.
 
@@ -661,7 +703,7 @@ flows:
 {
   "versions": {
     "archwire": "0.1.1",
-    "rules": "2026.12.04"
+    "rules": "2026.12.05"
   },
   "derived": [],
   "holes": [],
@@ -688,8 +730,12 @@ flows:
         "ec2",
         "ecr",
         "ecs",
+        "eks",
         "eventbridge",
+        "firehose",
         "glue",
+        "gluecrawler",
+        "gluejob",
         "guardduty",
         "inspector",
         "internet",
