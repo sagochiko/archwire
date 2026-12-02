@@ -126,7 +126,7 @@ pub fn infer(def: &Definition, rules: &Rules) -> (Option<Model>, Diagnostics) {
     let model = if checked.vpc {
         // What the rules data lacks for this definition stops it, as a rule the code names does.
         let mut errors = Vec::new();
-        if reasons::vpc_reasons(rules, &checked.parts).is_none() {
+        if reasons::vpc_reasons(rules, &checked.parts).is_empty() {
             errors.push(Problem {
                 code: "RULE_MISSING".into(),
                 at: Some("vpc_reasons".into()),

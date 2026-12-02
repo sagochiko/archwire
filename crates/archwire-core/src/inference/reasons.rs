@@ -4,7 +4,7 @@ use super::build::moved;
 use super::links::attached_by;
 use super::{Checked, ROUTE_CHOICES};
 use crate::def::{Definition, Ref, Rel};
-use crate::diag::{Derived, Diagnostics, Hole};
+use crate::diag::{Derived, DerivedKind, Diagnostics, Hole};
 use crate::model::{Area, Model, Tier};
 use crate::rules::{DerivedRole, Lang, Place, Rules, Scope, VpcReasons};
 
@@ -23,9 +23,22 @@ pub(crate) fn derived(rules: &Rules, lang: Lang, target: &str, id: &str, added: 
     }
 }
 
-/// The reasons the VPC and its zones get: those of the first part whose service has them.
-pub(super) fn vpc_reasons<'r>(rules: &'r Rules, parts: &[&Ref]) -> Option<&'r VpcReasons> {
-    parts.iter().find_map(|r| rules.service(&r.service).and_then(|s| s.vpc_reasons.as_ref()))
+/// The `vpc_reasons` of the services of the parts, in the order of the service keys, so that the
+/// order the parts are written in does not change them. Empty when no part's service has them.
+pub(super) fn vpc_reasons<'r>(rules: &'r Rules, parts: &[&Ref]) -> Vec<&'r VpcReasons> {
+    rules.services().filter(|s| parts.iter().any(|r| r.service == s.key)).filter_map(|s| s.vpc_reasons.as_ref()).collect()
+}
+
+/// The rule ids once each, constraints first and defaults after, each kind in the order given.
+fn constraints_first<'a>(rules: &Rules, ids: impl IntoIterator<Item = &'a String>) -> Vec<&'a str> {
+    let mut out: Vec<&str> = Vec::new();
+    for id in ids {
+        if !out.contains(&id.as_str()) {
+            out.push(id);
+        }
+    }
+    out.sort_by_key(|id| rules.rule(id).kind != DerivedKind::Constraint);
+    out
 }
 
 /// Whether a node is inside the VPC: on its edge or in a subnet.
@@ -57,13 +70,17 @@ pub(super) fn explain(def: &Definition, rules: &Rules, model: &Model, checked: &
             why("region", "default-region");
         }
     }
-    if let Some(v) = vpc_reasons(rules, parts).filter(|_| *vpc) {
-        why("vpc", &v.vpc);
-        for id in &v.az {
-            why("az", id);
+    let zones = vpc_reasons(rules, parts);
+    if let Some(first) = zones.first().filter(|_| *vpc) {
+        // Every part's reasons for the VPC and for its zones. The number of zones is one choice,
+        // so the default for it is given once, that of the first service, and only when the
+        // definition does not give the number.
+        for id in constraints_first(rules, zones.iter().map(|v| &v.vpc)) {
+            why("vpc", id);
         }
-        if !def.set.contains_key("azs") {
-            why("az", &v.default_azs);
+        let default_azs = Some(&first.default_azs).filter(|_| !def.set.contains_key("azs"));
+        for id in constraints_first(rules, zones.iter().flat_map(|v| &v.az).chain(default_azs)) {
+            why("az", id);
         }
         let tier = |t: Tier| model.nodes.iter().any(|n| n.area == Area::Subnet(t));
         match (tier(Tier::Public), tier(Tier::Private)) {
