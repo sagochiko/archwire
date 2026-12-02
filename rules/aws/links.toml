@@ -891,3 +891,57 @@ from = "glue"
 to = "gluejob"
 rel = "assoc"
 label = "table_definitions"
+
+[[link]]
+from = "ec2"
+to = "firehose"
+rel = "main"
+label = "put_records"
+
+[[link]]
+from = "ecs"
+to = "firehose"
+rel = "main"
+label = "put_records"
+
+[[link]]
+from = "eks"
+to = "firehose"
+rel = "main"
+label = "put_records"
+
+[[link]]
+from = "lambda"
+to = "firehose"
+rel = "main"
+label = "put_records"
+
+[[link]]
+from = "cloudwatch"
+to = "firehose"
+rel = "main"
+label = "subscription_filter"
+
+[[link]]
+from = "firehose"
+to = "s3"
+rel = "main"
+label = "delivery"
+
+[[link]]
+from = "firehose"
+to = "lambda"
+rel = "main"
+label = "transform_records"
+
+[[link]]
+from = "firehose"
+to = "cloudwatch"
+rel = "aux"
+label = "logs_metrics"
+
+[[link]]
+from = "glue"
+to = "firehose"
+rel = "assoc"
+label = "schema"

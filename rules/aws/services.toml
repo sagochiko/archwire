@@ -470,6 +470,15 @@ color = "#ED7100"
 label = "Amazon ECR"
 group = "cicd"
 
+[[service]]
+key = "firehose"
+scope = "regional"
+place = "single"
+icon = "service"
+shape = "kinesis_data_firehose"
+color = "#8C4FFF"
+label = "Amazon Data Firehose"
+
 # Parts of services with the same `group` are drawn in one frame inside the Region when the
 # diagram has a VPC, with a part that only feeds them. `label` is a key of labels.toml, `rule`
 # gives the frame its reason.

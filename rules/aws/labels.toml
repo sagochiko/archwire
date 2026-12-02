@@ -320,6 +320,26 @@ ja = "クロール"
 en = "State changes"
 ja = "状態の変化"
 
+[put_records]
+en = "Put records"
+ja = "レコードの送信"
+
+[subscription_filter]
+en = "Subscription filter"
+ja = "サブスクリプションフィルター"
+
+[delivery]
+en = "Delivery"
+ja = "配信"
+
+[transform_records]
+en = "Transform records"
+ja = "レコードの変換"
+
+[schema]
+en = "Schema"
+ja = "スキーマ"
+
 [group_cicd]
 en = "CI/CD pipeline"
 ja = "CI/CD パイプライン"
