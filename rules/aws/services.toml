@@ -11,7 +11,9 @@
 # where traffic from outside comes in, `egress_nat` where private traffic goes out.
 # `egress = true` marks where traffic leaving the VPC goes: a main flow to it is not drawn as a part.
 # `vpc_reasons` names, for a VPC service, the rules that give the VPC, its zones and their default
-# number their reasons when this part is the first in the definition that has them. `az` names at
+# number their reasons. The VPC and the zones get those of every part that has them, constraints
+# first, each rule once, the services in the order of their keys; `default_azs` is that of the
+# first of those services, and only when the definition does not give the number. `az` names at
 # least one rule, so the zones keep a reason when their number is given in the definition.
 # `nat_rule` names the rule a part gets when its traffic leaves the VPC through a NAT gateway.
 
