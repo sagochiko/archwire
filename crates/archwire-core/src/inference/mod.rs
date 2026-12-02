@@ -1925,7 +1925,7 @@ mod tests {
             ("firehose -> eventbridge", "firehose", "eventbridge", Main),
             ("firehose -> glue", "firehose", "glue", Main),
             ("firehose -- glue", "firehose", "glue", Rel::Assoc),
-            ("firehose ~> s3", "firehose", "s3", Aux),
+            ("firehose ~> s3.logs", "firehose", "s3", Aux),
             ("ec2 ~> firehose", "ec2", "firehose", Aux),
         ] {
             assert!(r.link(from, to, rel).is_none(), "links.toml accepts `{line}`");
