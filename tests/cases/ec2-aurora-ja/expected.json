@@ -32,9 +32,25 @@
       "target": "vpc",
       "added": true,
       "kind": "constraint",
+      "rule": "aurora-cluster-in-vpc",
+      "reason": "Amazon Aurora の DB クラスターは VPC の中にだけ作成できるので、VPC を描く。",
+      "source": "https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/Aurora.CreateInstance.html"
+    },
+    {
+      "target": "vpc",
+      "added": true,
+      "kind": "constraint",
       "rule": "ec2-instance-in-subnet",
       "reason": "Amazon EC2 のインスタンスはサブネットに起動され、そのサブネットに関連付けられたアベイラビリティゾーンで動くので、VPC を描く。",
       "source": "https://aws.amazon.com/vpc/faqs/"
+    },
+    {
+      "target": "az",
+      "added": true,
+      "kind": "constraint",
+      "rule": "aurora-subnet-group-two-azs",
+      "reason": "Aurora の DB クラスターに選ぶ DB サブネットグループは、少なくとも2つのアベイラビリティゾーンを覆わなければならない。archwire は、2つ以上のアベイラビリティゾーンを描く。",
+      "source": "https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/Aurora.CreateInstance.html"
     },
     {
       "target": "az",
@@ -48,7 +64,7 @@
       "target": "az",
       "added": true,
       "kind": "default",
-      "rule": "default-two-azs-for-instances",
+      "rule": "default-two-azs-for-database",
       "reason": "AZ の数の指定が無いので、2つにする。",
       "source": null
     },

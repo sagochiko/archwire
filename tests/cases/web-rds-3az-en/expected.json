@@ -37,12 +37,28 @@
       "source": "https://docs.aws.amazon.com/elasticloadbalancing/latest/application/create-application-load-balancer.html"
     },
     {
+      "target": "vpc",
+      "added": true,
+      "kind": "constraint",
+      "rule": "db-instance-in-vpc",
+      "reason": "An Amazon RDS DB instance is in a virtual private cloud (VPC), so a VPC is drawn.",
+      "source": "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_VPC.WorkingWithRDSInstanceinaVPC.html"
+    },
+    {
       "target": "az",
       "added": true,
       "kind": "constraint",
       "rule": "alb-spans-two-azs",
       "reason": "An Application Load Balancer requires subnets in at least two Availability Zones.",
       "source": "https://docs.aws.amazon.com/elasticloadbalancing/latest/application/application-load-balancers.html"
+    },
+    {
+      "target": "az",
+      "added": true,
+      "kind": "constraint",
+      "rule": "db-subnet-group-two-azs",
+      "reason": "A DB subnet group, the subnets designated for DB instances, must have at least one subnet in at least two Availability Zones in the AWS Region. archwire draws at least two Availability Zones.",
+      "source": "https://docs.aws.amazon.com/AmazonRDS/latest/APIReference/API_CreateDBSubnetGroup.html"
     },
     {
       "target": "subnet",

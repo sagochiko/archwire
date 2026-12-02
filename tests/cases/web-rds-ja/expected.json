@@ -37,12 +37,28 @@
       "source": "https://docs.aws.amazon.com/elasticloadbalancing/latest/application/create-application-load-balancer.html"
     },
     {
+      "target": "vpc",
+      "added": true,
+      "kind": "constraint",
+      "rule": "db-instance-in-vpc",
+      "reason": "Amazon RDS の DB インスタンスは仮想プライベートクラウド（VPC）の中にあるので、VPC を描く。",
+      "source": "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_VPC.WorkingWithRDSInstanceinaVPC.html"
+    },
+    {
       "target": "az",
       "added": true,
       "kind": "constraint",
       "rule": "alb-spans-two-azs",
       "reason": "Application Load Balancer には、2つ以上のアベイラビリティゾーンのサブネットが要る。",
       "source": "https://docs.aws.amazon.com/elasticloadbalancing/latest/application/application-load-balancers.html"
+    },
+    {
+      "target": "az",
+      "added": true,
+      "kind": "constraint",
+      "rule": "db-subnet-group-two-azs",
+      "reason": "DB サブネットグループ（DB インスタンスに割り当てるサブネットの集まり）は、AWS リージョンの少なくとも2つのアベイラビリティゾーンに、それぞれ少なくとも1つのサブネットを持たなければならない。archwire は、2つ以上のアベイラビリティゾーンを描く。",
+      "source": "https://docs.aws.amazon.com/AmazonRDS/latest/APIReference/API_CreateDBSubnetGroup.html"
     },
     {
       "target": "az",
