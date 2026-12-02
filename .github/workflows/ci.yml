@@ -4,6 +4,8 @@ on:
   push:
     branches: [main]
   pull_request:
+  # Lets a run be started by hand, for a push whose run was never created.
+  workflow_dispatch:
 
 jobs:
   test:
