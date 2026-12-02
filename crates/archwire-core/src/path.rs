@@ -213,6 +213,8 @@ pub(crate) struct Scene<'a> {
     frame_names: Vec<Rect>,
     /// The four sides of every frame.
     pub(crate) borders: Vec<(Pt, Pt)>,
+    /// Every frame.
+    frames: Vec<Rect>,
     xs: Vec<i32>,
     ys: Vec<i32>,
     /// The planned paths of side lines, with the two parts each joins: other lines may not cross
@@ -227,6 +229,10 @@ pub(crate) struct Scene<'a> {
     /// first half of one line and the second half of the other would read as one line). A line
     /// kept whole is drawn as planned and may. Empty otherwise.
     pub(crate) taken_corners: std::cell::RefCell<Vec<Pt>>,
+    /// Whether a searched line that leaves a frame holding both its ends is searched again inside
+    /// that frame (see `search`), and whether any line was laid inside so.
+    pub(crate) keep_inside: bool,
+    pub(crate) kept_inside: std::cell::Cell<bool>,
 }
 
 /// The VPC frames, and the ids of the parts outside them.
@@ -287,7 +293,8 @@ impl<'a> Scene<'a> {
                 [((l, t), (rt, t)), ((l, b), (rt, b)), ((l, t), (l, b)), ((rt, t), (rt, b))]
             })
             .collect();
-        Scene { icons: &layout.icons, labels, frame_names, borders, xs: channels(ex, lanes), ys: channels(ey, lanes), barriers: Vec::new(), fence: Fence::default(), taken_corners: Default::default() }
+        let frames = layout.frames.iter().map(|f| f.rect).collect();
+        Scene { icons: &layout.icons, labels, frame_names, borders, frames, xs: channels(ex, lanes), ys: channels(ey, lanes), barriers: Vec::new(), fence: Fence::default(), taken_corners: Default::default(), keep_inside: true, kept_inside: Default::default() }
     }
 
     /// Whether one segment of the line from `from` to `to` stays clear of icons, labels and frame
@@ -353,6 +360,14 @@ impl<'a> Scene<'a> {
         Some(n)
     }
 
+    /// The frames that hold both ends of the line from `from` to `to`.
+    fn holding(&self, from: &str, to: &str) -> Vec<Rect> {
+        let within = |r: Rect, f: Rect| r.x >= f.x && r.y >= f.y && r.x + r.w <= f.x + f.w && r.y + r.h <= f.y + f.h;
+        let rect = |id: &str| self.icons.iter().find(|i| i.id == id).map(|i| i.rect);
+        let (Some(a), Some(b)) = (rect(from), rect(to)) else { return Vec::new() };
+        self.frames.iter().copied().filter(|&f| within(a, f) && within(b, f)).collect()
+    }
+
     /// Crossings with the placed lines, or None if the segment runs along one of them or so close
     /// beside one that the two strokes would read as one.
     fn against(&self, a: Pt, b: Pt, placed: &[Vec<Pt>]) -> Option<usize> {
@@ -412,7 +427,32 @@ impl<'a> Scene<'a> {
     /// Shortest acceptable path over the channels, counting bends, crossings and frame sides crossed, or None.
     /// Unlike `check`, it keeps a margin around everything and never runs along a frame's side.
     /// `own` says which of the start and the goal are the line's own ends at an icon, as in `check_part`.
-    fn search(&self, (start, out): (Pt, Dir), (goal, inward): (Pt, Dir), (from, to): (&str, &str), own: (bool, bool), placed: &[Vec<Pt>]) -> Option<Vec<Pt>> {
+    ///
+    /// With `keep_inside`, a path that leaves a frame holding both ends of the line, where it reads
+    /// as traffic leaving that frame, is searched again over the channels inside the smallest such
+    /// frame alone, and that path is taken if there is one. Otherwise the first path stands.
+    fn search(&self, start: (Pt, Dir), goal: (Pt, Dir), ends: (&str, &str), own: (bool, bool), placed: &[Vec<Pt>]) -> Option<Vec<Pt>> {
+        let path = self.search_within(start, goal, ends, own, placed, None)?;
+        if !self.keep_inside {
+            return Some(path);
+        }
+        let within = |p: Pt, r: Rect| r.x <= p.0 && p.0 <= r.x + r.w && r.y <= p.1 && p.1 <= r.y + r.h;
+        let Some(frame) = self.holding(ends.0, ends.1).into_iter().min_by_key(|r| (r.w as i64) * (r.h as i64)) else { return Some(path) };
+        // An end outside the frame, such as a port moved off its side, leaves no way inside.
+        if path.iter().all(|&p| within(p, frame)) || !within(start.0, frame) || !within(goal.0, frame) {
+            return Some(path);
+        }
+        match self.search_within(start, goal, ends, own, placed, Some(frame)) {
+            Some(inside) => {
+                self.kept_inside.set(true);
+                Some(inside)
+            }
+            None => Some(path),
+        }
+    }
+
+    /// `search`'s first search; with `frame`, over the channels inside that frame alone.
+    fn search_within(&self, (start, out): (Pt, Dir), (goal, inward): (Pt, Dir), (from, to): (&str, &str), own: (bool, bool), placed: &[Vec<Pt>], frame: Option<Rect>) -> Option<Vec<Pt>> {
         let with = |base: &[i32], a: i32, b: i32| {
             let mut v = base.to_vec();
             v.extend([a, b]);
@@ -420,7 +460,11 @@ impl<'a> Scene<'a> {
             v.dedup();
             v
         };
-        let (xs, ys) = (with(&self.xs, start.0, goal.0), with(&self.ys, start.1, goal.1));
+        let (mut xs, mut ys) = (with(&self.xs, start.0, goal.0), with(&self.ys, start.1, goal.1));
+        if let Some(r) = frame {
+            xs.retain(|&x| r.x <= x && x <= r.x + r.w);
+            ys.retain(|&y| r.y <= y && y <= r.y + r.h);
+        }
         let taken: Vec<Pt> = self.taken_corners.borrow().clone();
         let (nx, ny) = (xs.len(), ys.len());
         let at = |p: Pt| (xs.binary_search(&p.0).expect("added"), ys.binary_search(&p.1).expect("added"));

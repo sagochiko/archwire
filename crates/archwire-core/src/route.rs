@@ -192,20 +192,43 @@ impl Ctx<'_> {
 /// lines' labels: in a column of parts right of the VPC whose top part has the widest name, every
 /// line to a lower part turns down in the one gap between the VPC and that name. A drawing without
 /// such a note is never drawn again.
+///
+/// A searched line that leaves a frame holding both its ends is searched again inside that frame
+/// (see `Scene::search`). When any line was laid inside so, the lines are drawn once more without
+/// that, as they were before, and the drawing with lines kept inside is taken only when it has no
+/// note naming a line or a label that the other does not have, and no more notes: a line kept
+/// inside can take the way other lines needed, and a line outside its frame is still clear of
+/// everything, where a line named in a note is not.
 pub fn route_planned(model: &Model, layout: &Layout, rules: &Rules, plans: &[LinePlan]) -> (Vec<Wire>, Vec<String>) {
-    let (wires, notes, faults) = route_with(model, layout, rules, plans, Lanes::Usual);
-    if faults == 0 || faults > REDRAW_AT_MOST {
+    let (wires, notes, kept_inside) = route_lanes(model, layout, rules, plans, true);
+    if !kept_inside {
         return (wires, notes);
     }
-    let (dense_wires, dense_notes, dense_faults) = route_with(model, layout, rules, plans, Lanes::Dense);
+    let (as_before, notes_before, _) = route_lanes(model, layout, rules, plans, false);
+    if no_new_note(&notes_before, &notes) && notes.len() <= notes_before.len() {
+        (wires, notes)
+    } else {
+        (as_before, notes_before)
+    }
+}
+
+/// `route_planned` with lines kept inside the frames holding both their ends or not, and whether
+/// any line was laid inside so.
+fn route_lanes(model: &Model, layout: &Layout, rules: &Rules, plans: &[LinePlan], keep_inside: bool) -> (Vec<Wire>, Vec<String>, bool) {
+    let (wires, notes, faults, kept) = route_with(model, layout, rules, plans, Lanes::Usual, keep_inside);
+    if faults == 0 || faults > REDRAW_AT_MOST {
+        return (wires, notes, kept);
+    }
+    let (dense_wires, dense_notes, dense_faults, dense_kept) = route_with(model, layout, rules, plans, Lanes::Dense, keep_inside);
+    let kept = kept || dense_kept;
     let fewer = no_new_note(&notes, &dense_notes) && dense_notes.len() < notes.len();
     // A drawing that leaves every line and label clear is kept even when its lines cross more
     // often: a crossing reads, a line over an icon or a label does not, and the first drawing's
     // crossings count the lines it could not place, drawn over what they should go round.
     if fewer && (dense_faults == 0 || crossings_of(layout, &dense_wires) <= crossings_of(layout, &wires)) {
-        (dense_wires, dense_notes)
+        (dense_wires, dense_notes, kept)
     } else {
-        (wires, notes)
+        (wires, notes, kept)
     }
 }
 
@@ -238,10 +261,12 @@ fn crossings_of(layout: &Layout, wires: &[Wire]) -> usize {
 }
 
 /// `route_planned` with the lanes `lanes` gives a wide gap, and how many of the notes name a line
-/// or a label the drawing could not place.
-fn route_with(model: &Model, layout: &Layout, rules: &Rules, plans: &[LinePlan], lanes: Lanes) -> (Vec<Wire>, Vec<String>, usize) {
+/// or a label the drawing could not place, and whether any line was kept inside a frame holding
+/// both its ends (with `keep_inside`).
+fn route_with(model: &Model, layout: &Layout, rules: &Rules, plans: &[LinePlan], lanes: Lanes, keep_inside: bool) -> (Vec<Wire>, Vec<String>, usize, bool) {
     let mut scene = Scene::with_lanes(layout, lanes);
     scene.fence = Fence::of(model, layout);
+    scene.keep_inside = keep_inside;
     let ctx = Ctx { model, layout, rules, scene };
     let (specs, notes) = gather(model, layout, rules);
     // A line takes the draft of the semantic edge it stands for.
@@ -276,7 +301,7 @@ fn route_with(model: &Model, layout: &Layout, rules: &Rules, plans: &[LinePlan],
     let gathered = notes.len();
     let (wires, notes) = draw(&ctx, &specs, &drafts, plans, notes);
     let faults = notes.len() - gathered;
-    (wires, notes, faults)
+    (wires, notes, faults, ctx.scene.kept_inside.get())
 }
 
 /// How much longer a line may grow to keep from turning where a line sharing no end with it turns.
@@ -876,7 +901,7 @@ pub(crate) mod tests {
         let r = Rules::builtin();
         let m = crate::inference::infer(&crate::def::parse(&src).unwrap(), &r).0.unwrap();
         let p = crate::arrange::arrange(&m, &r, Axis::Right).unwrap();
-        let usual = route_with(&m, &p.layout, &r, &p.lines, Lanes::Usual);
+        let usual = route_with(&m, &p.layout, &r, &p.lines, Lanes::Usual, true);
         assert!(usual.2 > REDRAW_AT_MOST, "{:?}", usual.1);
         assert_eq!(route_planned(&m, &p.layout, &r, &p.lines), (usual.0, usual.1));
     }
