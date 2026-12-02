@@ -119,7 +119,7 @@ The skill tells the agent to read `archwire list` before writing, to ask you whe
 - EC2 instances in private subnets that start flows of their own
 - A CI/CD pipeline with CodePipeline, CodeBuild, CodeDeploy and ECR, from an S3 source bucket to ECS, EC2 or a Lambda function, with CodePipeline's own deploy actions or through CodeDeploy, drawn in a frame of its own beside the VPC; CodePipeline also deploys to EKS. CodeCommit, sources outside AWS such as GitHub, the switch between target groups in a blue/green deployment, CodeBuild in a VPC, a function pulling its image from ECR and the pipeline's artifact bucket are not drawn
 - EKS drawn once in each private subnet like ECS, to show where its workloads run; the control plane, node groups and Pods are not drawn
-- A Glue crawler and ETL job started by a Lambda function or Step Functions, reading and writing S3 and sending their state changes to EventBridge, with the Glue Data Catalog attached
+- A Glue crawler started by a Lambda function and an ETL job started by a Lambda function or Step Functions, reading and writing S3 and sending their state changes to EventBridge, with the Glue Data Catalog attached
 - A Data Firehose stream that EC2, ECS, EKS, a Lambda function or a CloudWatch Logs subscription filter puts records into, delivering to S3 through a transformation function
 
 A diagram has at most one VPC. The Region is `ap-northeast-1`, the only one in this version. Labels are in English, or in Japanese with `lang: ja` under `set`. Diagrams run from top to bottom, or from left to right with `direction: right`. Every service and setting is listed in [Writing a definition](https://github.com/sagochiko/archwire/blob/main/docs/definition.md#services).
