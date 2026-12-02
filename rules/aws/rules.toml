@@ -1,4 +1,4 @@
-version = "2026.12.04"
+version = "2026.12.05"
 
 # kind = "constraint": states an AWS constraint; `source` (AWS documentation URL) is required.
 # kind = "default": a choice archwire makes when the definition is silent; `source` is optional.
@@ -272,3 +272,30 @@ id = "cicd-parts-in-one-frame"
 kind = "default"
 reason_en = "In a diagram with a VPC, the parts of a CI/CD pipeline, and a part that only feeds them, are drawn together in one frame beside the VPC, apart from the parts they deploy to."
 reason_ja = "VPC のある図では、CI/CD パイプラインの部品と、それにだけ送る部品を、1つの枠にまとめて VPC の横に描き、デプロイ先の部品と分ける。"
+
+[[rule]]
+id = "eks-cluster-in-vpc"
+kind = "constraint"
+source = "https://docs.aws.amazon.com/eks/latest/userguide/network-reqs.html"
+reason_en = "When an Amazon EKS cluster is created, a VPC and at least two subnets in different Availability Zones are specified, so a VPC is drawn."
+reason_ja = "Amazon EKS のクラスターを作るときは、VPC と、別々のアベイラビリティゾーンにある2つ以上のサブネットを指定するので、VPC を描く。"
+
+[[rule]]
+id = "eks-subnets-two-azs"
+kind = "constraint"
+source = "https://docs.aws.amazon.com/eks/latest/userguide/network-reqs.html"
+reason_en = "The subnets specified for an Amazon EKS cluster must be in at least two different Availability Zones. archwire draws at least two Availability Zones."
+reason_ja = "Amazon EKS のクラスターに指定するサブネットは、少なくとも2つの異なるアベイラビリティゾーンになければならない。archwire は、2つ以上のアベイラビリティゾーンを描く。"
+
+[[rule]]
+id = "eks-workload-in-private"
+kind = "default"
+source = "https://docs.aws.amazon.com/eks/latest/userguide/network-reqs.html"
+reason_en = "The subnets of an Amazon EKS cluster can be public or private, and AWS recommends private subnets where possible. No subnet was given, so archwire places EKS in private subnets and draws it once in the private subnet of each Availability Zone, to show where the workloads run; this is not the unit of a node group."
+reason_ja = "Amazon EKS のクラスターのサブネットはパブリックでもプライベートでもよく、AWS はできればプライベートサブネットを指定するよう勧めている。サブネットの指定が無いので、archwire は EKS をプライベートサブネットに置き、ワークロードの動く場所として、各アベイラビリティゾーンのプライベートサブネットに1つずつ描く。これはノードグループの単位ではない。"
+
+[[rule]]
+id = "default-two-azs-for-cluster"
+kind = "default"
+reason_en = "No number of Availability Zones was given, so two are used."
+reason_ja = "AZ の数の指定が無いので、2つにする。"

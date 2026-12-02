@@ -751,3 +751,89 @@ from = "ecs"
 to = "ecr"
 rel = "main"
 label = "pull_image"
+
+[[link]]
+from = "alb"
+to = "eks"
+rel = "main"
+label = "http"
+
+[[link]]
+from = "eks"
+to = "aurora"
+rel = "main"
+label = "read_write"
+to_role.writer = "read_write"
+to_role.reader = "read"
+
+[[link]]
+from = "eks"
+to = "rds"
+rel = "main"
+label = "read_write"
+
+[[link]]
+from = "eks"
+to = "s3"
+rel = "main"
+label = "read_write"
+
+[[link]]
+from = "eks"
+to = "dynamodb"
+rel = "main"
+label = "read_write"
+
+[[link]]
+from = "eks"
+to = "cloudwatch"
+rel = "main"
+label = "logs_metrics"
+
+[[link]]
+from = "eks"
+to = "internet"
+rel = "main"
+label = "outbound"
+
+[[link]]
+from = "eks"
+to = "sqs"
+rel = "main"
+label = "send_messages"
+
+[[link]]
+from = "eks"
+to = "sns"
+rel = "main"
+label = "publish"
+
+[[link]]
+from = "eks"
+to = "secretsmanager"
+rel = "main"
+label = "get_secrets"
+
+[[link]]
+from = "eks"
+to = "ecr"
+rel = "main"
+label = "pull_image"
+
+[[link]]
+from = "eks"
+to = "s3"
+rel = "aux"
+label = "logs"
+
+[[link]]
+from = "eks"
+to = "cloudwatch"
+rel = "aux"
+label = "logs_metrics"
+
+[[link]]
+from = "codepipeline"
+to = "eks"
+rel = "main"
+label = "deploy"

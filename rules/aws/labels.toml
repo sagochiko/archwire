@@ -280,6 +280,10 @@ ja = "種類未定"
 en = "Amazon ECS (Fargate)"
 ja = "Amazon ECS（Fargate）"
 
+["Amazon EKS (Fargate)"]
+en = "Amazon EKS (Fargate)"
+ja = "Amazon EKS（Fargate）"
+
 [source]
 en = "Source"
 ja = "ソース"

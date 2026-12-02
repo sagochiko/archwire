@@ -121,6 +121,24 @@ label = "Amazon ECS"
 shape = "fargate"
 label = "Amazon ECS (Fargate)"
 
+# EKS is drawn as the place its workloads run, once per zone like ECS; the control plane, node
+# groups, Pods and Kubernetes Services are not drawn.
+[[service]]
+key = "eks"
+scope = "vpc"
+subnet = "private"
+place = "per_az"
+icon = "service"
+shape = "eks"
+color = "#ED7100"
+label = "Amazon EKS"
+place_rule = "eks-workload-in-private"
+vpc_reasons = { vpc = "eks-cluster-in-vpc", az = ["eks-subnets-two-azs"], default_azs = "default-two-azs-for-cluster" }
+
+[service.options.fargate]
+shape = "eks"
+label = "Amazon EKS (Fargate)"
+
 [[service]]
 key = "ec2"
 scope = "vpc"
