@@ -1065,4 +1065,32 @@ mod tests {
             }
         }
     }
+
+    /// The notes of a compiled definition that name a line or a label it could not draw clear.
+    fn unrouted(out: &Output) -> Vec<String> {
+        out.diagnostics.notes.iter().filter(|n| n.contains("could not avoid") || n.contains("could not be placed clear")).cloned().collect()
+    }
+
+    // Fails if a part whose line to its zone's NAT gateway runs past another part of its row
+    // comes out with a note naming a line: with two load balancers the function in the VPC
+    // stands in the third column, right of the second service, and the NAT gateway stands
+    // between the first two columns (issue #61). So with one load balancer and two services, or
+    // a third service sending through NAT, in both directions and with three zones.
+    #[test]
+    fn a_line_to_the_nat_gateway_past_a_part_of_its_row_is_drawn_clear() {
+        let flows = [
+            "  - user -> alb.a -> ecs.a -> aurora\n  - user -> alb.b -> ecs.b -> aurora\n  - user -> apigateway(http) -> lambda -> aurora\n  - lambda -> dynamodb\n",
+            "  - user -> alb -> ecs.a -> aurora\n  - alb -> ecs.b -> aurora\n  - user -> apigateway(http) -> lambda -> aurora\n  - lambda -> dynamodb\n",
+            "  - user -> alb.a -> ecs.a -> aurora\n  - user -> alb.b -> ecs.b -> aurora\n  - user -> alb.c -> ecs.c -> aurora\n  - ecs.c -> dynamodb\n",
+        ];
+        let routes = ["route.lambda.dynamodb", "route.lambda.dynamodb", "route.[ecs.c].dynamodb"];
+        for (f, route) in flows.iter().zip(routes) {
+            for set in ["", "set:\n  direction: right\n", "set:\n  azs: 3\n"] {
+                let src = format!("flows:\n{f}{set}choose:\n  {route}: nat\n");
+                let out = compile(&src);
+                assert_eq!(out.diagnostics.exit_code(), 0, "{src}\n{:?}", out.diagnostics.errors);
+                assert!(unrouted(&out).is_empty(), "{src}\n{:?}", unrouted(&out));
+            }
+        }
+    }
 }
