@@ -1607,7 +1607,7 @@ mod tests {
         let copies: Vec<_> = m.nodes.iter().filter(|n| n.part == "ec2").map(|n| (n.id.as_str(), n.area)).collect();
         assert_eq!(copies, [("ec2-1a", Area::Subnet(Tier::Private)), ("ec2-1c", Area::Subnet(Tier::Private))]);
         assert_eq!(rules_of(&d, "vpc"), ["ec2-instance-in-subnet"]);
-        assert_eq!(rules_of(&d, "az"), ["default-two-azs-for-instances"]);
+        assert_eq!(rules_of(&d, "az"), ["subnet-in-one-az", "default-two-azs-for-instances"]);
         assert_eq!(rules_of(&d, "subnet"), ["private-subnet-per-az"]);
         assert_eq!(rules_of(&d, "ec2"), ["instances-in-private"]);
         let r = Rules::builtin();
@@ -1618,7 +1618,8 @@ mod tests {
         assert_eq!(r.rule("default-two-azs-for-instances").kind, DerivedKind::Default);
 
         let (_, d) = run("flows:\n  - ec2 -> ssm\nset:\n  azs: 3\nchoose:\n  route.ec2.ssm: endpoint\n");
-        assert!(rules_of(&d, "az").is_empty(), "{:?}", rules_of(&d, "az"));
+        assert_eq!(rules_of(&d, "az"), ["subnet-in-one-az"]);
+        assert_eq!(r.rule("subnet-in-one-az").kind, DerivedKind::Constraint);
 
         let (m, d) = run("flows:\n  - user -> alb -> ec2 -> aurora\n");
         assert!(d.errors.is_empty(), "{:?}", d.errors);

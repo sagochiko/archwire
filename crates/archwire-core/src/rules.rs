@@ -409,6 +409,11 @@ impl Rules {
             if !in_vpc && s.vpc_reasons.is_some() {
                 problems.push(problem("SERVICE_VPC_REASONS_OUTSIDE_VPC", &s.key, "only a VPC service may have `vpc_reasons`".into()));
             }
+            // The zones are frames archwire adds, and every one needs a reason, also when the
+            // definition gives their number and the default's reason is not used.
+            if s.vpc_reasons.as_ref().is_some_and(|v| v.az.is_empty()) {
+                problems.push(problem("SERVICE_VPC_REASONS_NO_AZ", &s.key, "`vpc_reasons.az` must name at least one rule".into()));
+            }
             if let Some(g) = &s.group {
                 if !groups.iter().any(|x| &x.key == g) {
                     problems.push(problem("SERVICE_UNKNOWN_GROUP", &s.key, format!("group `{g}` is not a `[[group]]` in services.toml")));
@@ -1253,6 +1258,7 @@ mod tests {
             ),
             (services.to_string(), edit(links, "to_role.reader = \"read\"", "to_role.reader = \"reed\""), "LINK_UNKNOWN_LABEL"),
             (edit(services, "az = [\"alb-spans-two-azs\"]", "az = [\"no-such-rule\"]"), links.to_string(), "SERVICE_UNKNOWN_RULE"),
+            (edit(services, "az = [\"alb-spans-two-azs\"]", "az = []"), links.to_string(), "SERVICE_VPC_REASONS_NO_AZ"),
             (edit(services, "default_azs = \"default-two-azs\"", "default_azs = \"no-such-rule\""), links.to_string(), "SERVICE_UNKNOWN_RULE"),
             (services.to_string(), edit(links, alb, &format!("{alb}{}", half(&[1]))), "LINK_BAD_LIMIT"),
             (services.to_string(), edit(links, alb, &format!("{alb}{}", half(&[2]))), "LINK_BAD_LIMIT"),
@@ -1265,7 +1271,7 @@ mod tests {
             (format!("{services}\n{}", door), links.to_string(), "SERVICE_DUPLICATE_ROLE"),
             (services.to_string(), edit(links, cognito, &format!("{cognito}to_role.writer = \"read\"\n")), "LINK_KIND_AND_ROLE"),
         ];
-        assert_eq!(cases.len(), 24);
+        assert_eq!(cases.len(), 25);
         for (services, links, code) in &cases {
             let e = Rules::load(services, rules, labels, links).err().unwrap_or_else(|| panic!("{code} not reported"));
             let codes: Vec<_> = e.iter().map(|p| p.code.as_str()).collect();
@@ -1294,7 +1300,11 @@ mod tests {
         };
         assert_eq!(r.service("alb").unwrap().vpc_reasons.as_ref(), Some(&alb));
         assert_eq!(r.service("aurora").unwrap().vpc_reasons.as_ref(), Some(&aurora));
-        let ec2 = VpcReasons { vpc: "ec2-instance-in-subnet".into(), az: Vec::new(), default_azs: "default-two-azs-for-instances".into() };
+        let ec2 = VpcReasons {
+            vpc: "ec2-instance-in-subnet".into(),
+            az: vec!["subnet-in-one-az".into()],
+            default_azs: "default-two-azs-for-instances".into(),
+        };
         assert_eq!(r.service("ec2").unwrap().vpc_reasons.as_ref(), Some(&ec2));
         let rds = VpcReasons {
             vpc: "db-instance-in-vpc".into(),

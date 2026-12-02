@@ -1,4 +1,4 @@
-version = "2026.12.03"
+version = "2026.12.04"
 
 # kind = "constraint": states an AWS constraint; `source` (AWS documentation URL) is required.
 # kind = "default": a choice archwire makes when the definition is silent; `source` is optional.
@@ -214,6 +214,13 @@ kind = "constraint"
 source = "https://aws.amazon.com/vpc/faqs/"
 reason_en = "An Amazon EC2 instance is launched in a subnet, in the Availability Zone associated with that subnet, so a VPC is drawn."
 reason_ja = "Amazon EC2 のインスタンスはサブネットに起動され、そのサブネットに関連付けられたアベイラビリティゾーンで動くので、VPC を描く。"
+
+[[rule]]
+id = "subnet-in-one-az"
+kind = "constraint"
+source = "https://docs.aws.amazon.com/vpc/latest/userguide/configure-subnets.html"
+reason_en = "Each subnet must reside entirely within one Availability Zone and cannot span zones, so each subnet is drawn inside the frame of its Availability Zone."
+reason_ja = "サブネットはそれぞれ1つのアベイラビリティゾーンの中に収まらなければならず、ゾーンをまたげないので、各サブネットをそのアベイラビリティゾーンの枠の中に描く。"
 
 [[rule]]
 id = "instances-in-private"
