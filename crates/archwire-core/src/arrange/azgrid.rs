@@ -846,7 +846,7 @@ impl<'a> Grid<'a> {
         let (g, z) = (self.group(f), self.az(f));
         let (lo, hi) = (self.cx(a, f).min(self.cx(a, t)), self.cx(a, f).max(self.cx(a, t)));
         self.groups.iter().filter(|o| o.place == Place::Private && o.row == g.row).any(|o| {
-            o.nodes.iter().any(|&j| j != f && self.az(j) == z && self.cx(a, j) + o.half > lo && self.cx(a, j) - o.half < hi)
+            o.nodes.iter().any(|&j| j != f && self.az(j) == z && self.cx(a, j) + o.half > lo && self.cx(a, j) - o.half < hi && !self.model.edges.iter().any(|e| e.from == self.model.nodes[j].id && e.to == self.model.nodes[t].id))
         })
     }
 
