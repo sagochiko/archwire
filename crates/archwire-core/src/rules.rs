@@ -688,9 +688,9 @@ mod tests {
         assert_eq!(
             r.service_keys(),
             [
-                "acm", "alb", "apigateway", "athena", "aurora", "cloudfront", "cloudtrail", "cloudwatch", "codebuild", "codedeploy", "codepipeline", "cognito", "config", "dynamodb",
-                "ec2", "ecr", "ecs", "eks", "eventbridge", "firehose", "glue", "gluecrawler", "gluejob", "guardduty", "igw", "inspector", "internet", "kms", "lambda", "nat",
-                "rds", "route53", "s3",
+                "acm", "alb", "apigateway", "athena", "aurora", "bedrock", "bedrockagent", "bedrockkb", "cloudfront", "cloudtrail", "cloudwatch", "codebuild", "codedeploy",
+                "codepipeline", "cognito", "config", "dynamodb", "ec2", "ecr", "ecs", "eks", "eventbridge", "firehose", "glue", "gluecrawler", "gluejob", "guardduty", "igw",
+                "inspector", "internet", "kms", "lambda", "nat", "opensearch", "rds", "route53", "s3",
                 "secretsmanager", "securityhub", "securitylake", "sns", "sqs", "ssm", "stepfunctions", "user", "waf",
             ]
         );

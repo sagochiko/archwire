@@ -1926,6 +1926,141 @@ mod tests {
         }
     }
 
+    // Fails if one of the pairs with Bedrock, its agents, its knowledge bases or OpenSearch stops,
+    // gets another label, or is drawn without its label, if a sender inside the VPC leaves no route
+    // to choose, or if one of the four is drawn anywhere but in the Region outside the VPC, with
+    // another icon or another name.
+    #[test]
+    fn every_bedrock_pair_is_accepted_with_its_label() {
+        let r = Rules::builtin();
+        let m = Main;
+        let pairs = [
+            ("lambda", "bedrock", m, "invoke_model", "flows:\n  - user -> apigateway(http) -> lambda -> bedrock\n", "lambda", "bedrock"),
+            ("ecs", "bedrock", m, "invoke_model", "flows:\n  - user -> alb -> ecs -> bedrock\nchoose:\n  route.ecs.bedrock: endpoint\n", "ecs-1a", "bedrock"),
+            ("ec2", "bedrock", m, "invoke_model", "flows:\n  - ec2 -> bedrock\nchoose:\n  route.ec2.bedrock: nat\n", "ec2-1a", "bedrock"),
+            ("eks", "bedrock", m, "invoke_model", "flows:\n  - user -> alb -> eks -> bedrock\nchoose:\n  route.eks.bedrock: endpoint\n", "eks-1c", "bedrock"),
+            ("lambda", "bedrockagent", m, "invoke_agent", "flows:\n  - user -> apigateway(http) -> lambda -> bedrockagent\n", "lambda", "bedrockagent"),
+            ("bedrockagent", "bedrock", m, "invoke_model", "flows:\n  - user -> apigateway(http) -> lambda -> bedrockagent -> bedrock\n", "bedrockagent", "bedrock"),
+            ("bedrockagent", "bedrockkb", m, "retrieve", "flows:\n  - user -> apigateway(http) -> lambda -> bedrockagent -> bedrockkb\n", "bedrockagent", "bedrockkb"),
+            ("bedrockagent", "lambda", m, "action_group", "flows:\n  - user -> apigateway(http) -> lambda.api -> bedrockagent -> lambda.action -> dynamodb\n", "bedrockagent", "lambda.action"),
+            ("s3", "bedrockkb", m, "ingest", "flows:\n  - s3 -> bedrockkb -> opensearch\n", "s3", "bedrockkb"),
+            ("bedrockkb", "opensearch", m, "store_search_vectors", "flows:\n  - s3 -> bedrockkb -> opensearch\n", "bedrockkb", "opensearch"),
+            ("bedrockkb", "bedrock", m, "embed_generate", "flows:\n  - s3 -> bedrockkb -> bedrock\n", "bedrockkb", "bedrock"),
+            ("lambda", "bedrockkb", m, "retrieve", "flows:\n  - user -> apigateway(http) -> lambda -> bedrockkb\n", "lambda", "bedrockkb"),
+            ("lambda", "opensearch", m, "search", "flows:\n  - user -> apigateway(http) -> lambda -> opensearch\n", "lambda", "opensearch"),
+            ("ecs", "opensearch", m, "search", "flows:\n  - user -> alb -> ecs -> opensearch\nchoose:\n  route.ecs.opensearch: nat\n", "ecs-1a", "opensearch"),
+        ];
+        for p in pairs {
+            pair_is_drawn(&r, p);
+        }
+        let text = |k: &str| (r.text(k, Lang::En), r.text(k, Lang::Ja));
+        assert_eq!(text("invoke_model"), ("Invoke model".into(), "モデルの呼び出し".into()));
+        assert_eq!(text("invoke_agent"), ("Invoke agent".into(), "エージェントの呼び出し".into()));
+        assert_eq!(text("retrieve"), ("Retrieve".into(), "情報の取得".into()));
+        assert_eq!(text("action_group"), ("Action group".into(), "アクショングループ".into()));
+        assert_eq!(text("ingest"), ("Ingest".into(), "取り込み".into()));
+        assert_eq!(text("store_search_vectors"), ("Store and search vectors".into(), "ベクトルの保存と検索".into()));
+        assert_eq!(text("embed_generate"), ("Embed and generate".into(), "埋め込みと生成".into()));
+        assert_eq!(text("search"), ("Search".into(), "検索".into()));
+        for (base, from, to) in [
+            ("flows:\n  - ec2 -> bedrock\n", "ec2", "bedrock"),
+            ("flows:\n  - user -> alb -> ecs -> aurora\n  - ecs -> bedrock\n", "ecs", "bedrock"),
+            ("flows:\n  - user -> alb -> eks(fargate) -> aurora\n  - eks -> bedrock\n", "eks", "bedrock"),
+            ("flows:\n  - user -> apigateway(http) -> lambda -> aurora\n  - lambda -> bedrock\n", "lambda", "bedrock"),
+            ("flows:\n  - user -> apigateway(http) -> lambda -> aurora\n  - lambda -> bedrockagent\n", "lambda", "bedrockagent"),
+            ("flows:\n  - user -> apigateway(http) -> lambda -> aurora\n  - lambda -> bedrockkb\n", "lambda", "bedrockkb"),
+            ("flows:\n  - user -> apigateway(http) -> lambda -> aurora\n  - lambda -> opensearch\n", "lambda", "opensearch"),
+            ("flows:\n  - user -> alb -> ecs -> aurora\n  - ecs -> opensearch\n", "ecs", "opensearch"),
+        ] {
+            let (_, d) = passes(base);
+            let hole = format!("route.{from}.{to}");
+            assert_eq!(hole_ids(&d), [hole.as_str()], "{base}");
+            assert_eq!(d.holes[0].choices, strings(&["endpoint", "nat"]), "{base}");
+            for answer in ["endpoint", "nat"] {
+                let src = format!("{base}choose:\n  {hole}: {answer}\n");
+                let (m, d) = passes(&src);
+                assert!(d.holes.is_empty(), "{src}");
+                assert_eq!(node_of(&m, to), (Area::Region, None), "{src}");
+                assert_eq!(rules_of(&d, to), ["regional-service-outside-vpc"], "{src}");
+            }
+        }
+        let src = "flows:\n  - user -> apigateway(http) -> lambda.api -> bedrockagent -> lambda.action -> dynamodb\n  - bedrockagent -> bedrockkb -> opensearch\n  - bedrockagent -> bedrock\n  - s3 -> bedrockkb -> bedrock\n";
+        let (m, d) = passes(src);
+        for part in ["bedrock", "bedrockagent", "bedrockkb", "opensearch"] {
+            assert_eq!(node_of(&m, part), (Area::Region, None), "{part}");
+            assert_eq!(rules_of(&d, part), ["regional-service-outside-vpc"], "{part}");
+        }
+        assert!(d.holes.is_empty(), "{:?}", d.holes);
+        let x = crate::compile(src).drawio.unwrap();
+        for (shape, name) in [
+            ("bedrock", "Amazon Bedrock"),
+            ("bedrock", "Amazon Bedrock Agents Classic"),
+            ("bedrock", "Amazon Bedrock Knowledge Bases"),
+            ("elasticsearch_service", "Amazon OpenSearch Service"),
+        ] {
+            assert!(x.contains(&format!("resIcon=mxgraph.aws4.{shape};")), "no {shape} icon");
+            assert!(x.contains(&format!("value=\"{name}\"")), "no {name}");
+        }
+        for (written, name) in [("opensearch", "Amazon OpenSearch Service"), ("opensearch(serverless)", "Amazon OpenSearch Serverless")] {
+            let x = crate::compile(&format!("flows:\n  - s3 -> bedrockkb -> {written}\n")).drawio.unwrap();
+            assert!(x.contains("resIcon=mxgraph.aws4.elasticsearch_service;") && x.contains(&format!("value=\"{name}\"")), "{written}");
+        }
+        assert_eq!(r.service("opensearch").unwrap().options.keys().collect::<Vec<_>>(), ["serverless"]);
+    }
+
+    // Fails if a pair with Bedrock, its agents, its knowledge bases or OpenSearch left out of the
+    // list is accepted, if the function that invokes an agent and the function the agent invokes
+    // are allowed to be the same part, or if an unknown kind of OpenSearch is accepted.
+    #[test]
+    fn bedrock_pairs_outside_the_list_stop() {
+        let r = Rules::builtin();
+        let base = "flows:\n  - s3 -> bedrockkb -> opensearch\n";
+        for (line, from, to, rel) in [
+            ("bedrock -> lambda", "bedrock", "lambda", Main),
+            ("opensearch -> bedrockkb", "opensearch", "bedrockkb", Main),
+            ("bedrockkb -> s3", "bedrockkb", "s3", Main),
+            ("bedrockkb -> bedrockagent", "bedrockkb", "bedrockagent", Main),
+            ("bedrock -> bedrockagent", "bedrock", "bedrockagent", Main),
+            ("bedrock -> bedrockkb", "bedrock", "bedrockkb", Main),
+            ("user -> bedrock", "user", "bedrock", Main),
+            ("user -> bedrockagent", "user", "bedrockagent", Main),
+            ("apigateway -> bedrock", "apigateway", "bedrock", Main),
+            ("apigateway -> bedrockagent", "apigateway", "bedrockagent", Main),
+            ("cloudfront -> opensearch", "cloudfront", "opensearch", Main),
+            ("ec2 -> opensearch", "ec2", "opensearch", Main),
+            ("eks -> opensearch", "eks", "opensearch", Main),
+            ("ecs -> bedrockagent", "ecs", "bedrockagent", Main),
+            ("ecs -> bedrockkb", "ecs", "bedrockkb", Main),
+            ("firehose -> opensearch", "firehose", "opensearch", Main),
+            ("stepfunctions -> bedrock", "stepfunctions", "bedrock", Main),
+            ("aurora -> bedrockkb", "aurora", "bedrockkb", Main),
+            ("opensearch -> s3", "opensearch", "s3", Main),
+            ("bedrockagent -> opensearch", "bedrockagent", "opensearch", Main),
+            ("bedrockagent -> dynamodb", "bedrockagent", "dynamodb", Main),
+            ("bedrock ~> cloudwatch", "bedrock", "cloudwatch", Aux),
+            ("kms -- opensearch", "kms", "opensearch", Rel::Assoc),
+            ("bedrockkb -- opensearch", "bedrockkb", "opensearch", Rel::Assoc),
+            ("lambda ~> bedrock", "lambda", "bedrock", Aux),
+        ] {
+            assert!(r.link(from, to, rel).is_none(), "links.toml accepts `{line}`");
+            let (m, d) = run(&format!("{base}  - {line}\n"));
+            assert!(m.is_none(), "{line}");
+            assert_eq!(first(&d), ("UNSUPPORTED", Some("flows[1]"), Some(line)), "{line}: {:?}", d.errors);
+        }
+        // One function both invoking the agent and serving its action group closes a loop of main flows.
+        let (m, d) = run("flows:\n  - user -> apigateway(http) -> lambda -> bedrockagent -> lambda\n");
+        assert!(m.is_none());
+        assert_eq!(first(&d).0, "UNSUPPORTED", "{:?}", d.errors);
+        let (m, d) = run("flows:\n  - user -> apigateway(http) -> lambda -> bedrockagent\n  - bedrockagent -> lambda\n");
+        assert!(m.is_none());
+        assert_eq!(first(&d).0, "UNSUPPORTED", "{:?}", d.errors);
+        // Written twice, the same pair is one line.
+        let (m, _) = passes("flows:\n  - s3 -> bedrockkb -> opensearch\n  - s3 -> bedrockkb\n");
+        assert_eq!(m.edges.iter().filter(|e| e.from == "s3" && e.to == "bedrockkb").count(), 1);
+        let (_, d) = run("flows:\n  - s3 -> bedrockkb -> opensearch(domain)\n");
+        assert_eq!(d.errors, [bad("UNKNOWN_OPTION", "flows[0][2]", "domain", &["serverless"], "`opensearch` has no kind `domain`")]);
+    }
+
     #[test]
     fn an_alarm_reached_by_a_side_line_notifies() {
         let (m, d) = run("flows:\n  - user -> alb -> ecs\n  - ecs ~> cloudwatch\n  - cloudwatch -> sns\n");
@@ -2738,9 +2873,9 @@ mod tests {
     fn unknown_names_are_reported_in_full() {
         let (_, d) = run("flows:\n  - user -> cloudfrnt -> alb -> ecs(lambda)\n");
         let services = [
-            "acm", "alb", "apigateway", "athena", "aurora", "cloudfront", "cloudtrail", "cloudwatch", "codebuild", "codedeploy", "codepipeline", "cognito", "config", "dynamodb",
-            "ec2", "ecr", "ecs", "eks", "eventbridge", "firehose", "glue", "gluecrawler", "gluejob", "guardduty", "inspector", "internet", "kms", "lambda", "rds", "route53", "s3",
-            "secretsmanager", "securityhub", "securitylake",
+            "acm", "alb", "apigateway", "athena", "aurora", "bedrock", "bedrockagent", "bedrockkb", "cloudfront", "cloudtrail", "cloudwatch", "codebuild", "codedeploy", "codepipeline",
+            "cognito", "config", "dynamodb", "ec2", "ecr", "ecs", "eks", "eventbridge", "firehose", "glue", "gluecrawler", "gluejob", "guardduty", "inspector", "internet", "kms",
+            "lambda", "opensearch", "rds", "route53", "s3", "secretsmanager", "securityhub", "securitylake",
             "sns", "sqs", "ssm", "stepfunctions", "user", "waf",
         ];
         assert_eq!(d.errors, [

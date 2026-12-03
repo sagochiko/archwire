@@ -967,7 +967,8 @@ mod tests {
     /// a head with a VPC (one or two load balancers, ECS, EKS, EC2, Aurora, RDS, a function in the VPC,
     /// or EC2 without a load balancer, with or without a database), one more shape beside it (nothing, a pipeline deploying
     /// through CodePipeline or CodeDeploy, a route out through NAT, Secrets Manager, a side line,
-    /// events through a queue, a Firehose stream, or a Glue job started by a function), the number of zones left out or given, one NAT gateway or the
+    /// events through a queue, a Firehose stream, a Glue job started by a function, a call to a
+    /// Bedrock model, or a Bedrock agent with its knowledge base), the number of zones left out or given, one NAT gateway or the
     /// default, both directions and both languages. `{c}` in a shape is the head's compute part.
     fn reason_sweep_definitions() -> Vec<String> {
         let heads: [(&str, &str); 12] = [
@@ -984,7 +985,7 @@ mod tests {
             ("user -> alb -> eks -> aurora", "eks"),
             ("user -> cloudfront -> alb -> eks(fargate) -> rds", "eks"),
         ];
-        let shapes: [(&str, &str); 9] = [
+        let shapes: [(&str, &str); 11] = [
             ("", ""),
             ("  - codepipeline -> codebuild -> ecr\n  - codepipeline -> {c}\n", ""),
             ("  - s3.source -> codepipeline -> codedeploy -> {c}\n", ""),
@@ -994,6 +995,8 @@ mod tests {
             ("  - s3 -> sqs -> lambda.x -> dynamodb\n", ""),
             ("  - {c} -> firehose -> s3.logs\n  - glue -- firehose\n", "choose:\n  route.[{c}].firehose: endpoint\n"),
             ("  - eventbridge -> lambda.g -> gluejob -> s3.out\n  - glue -- gluejob\n", ""),
+            ("  - {c} -> bedrock\n", "choose:\n  route.[{c}].bedrock: endpoint\n"),
+            ("  - eventbridge -> lambda.ag -> bedrockagent -> lambda.act -> dynamodb\n  - bedrockagent -> bedrockkb -> opensearch(serverless)\n  - s3.docs -> bedrockkb -> bedrock\n", ""),
         ];
         let mut out = Vec::new();
         for (head, c) in heads {
