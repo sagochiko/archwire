@@ -61,7 +61,7 @@ choose:
 
 The notes name the lines from the first copies of the two services to their NAT gateway. With two zones from top to bottom, a line from `ecs.a` to Secrets Manager in place of the one to CloudWatch is drawn without such notes.
 
-Two pipelines deploying to one service, with three zones from left to right; the note names the image pull from the last copy, `edge-ecs-1c-to-ecr`:
+Two pipelines deploying to one service, with three zones from left to right. With rules data 2026.12.05 this definition is drawn without notes naming a line, in English and in Japanese, so it is no longer one of them:
 
 <!-- archwire-test: compile exit=0 -->
 ```yaml
@@ -118,9 +118,20 @@ The lines from the pipeline into the VPC go one to each copy of the part they de
 
 ## Data Firehose and Glue beside other parts
 
-Data Firehose and the Glue crawler and job were measured on 1,952 different definitions: a Web architecture with ECS, EKS or EC2, a function attached to the VPC, or an API without a VPC, beside a part sending to Firehose, a subscription filter (`cloudwatch -> firehose`), the same with Firehose's own auxiliary flow back to CloudWatch (`firehose ~> cloudwatch`), a bucket starting a function that sends to Firehose, a function attached to the VPC starting a Glue job, a crawler and a job started by functions, or a job started by Step Functions; with and without a pipeline deploying to the first service, two and three zones, both directions, both languages, named parts, and the routes answered `nat` and `endpoint`. None stopped. 70 were drawn with notes naming a line, all in English; these are examples, and other shapes not measured may have such notes too.
+Data Firehose and the Glue crawler and job were measured on 1,952 different definitions: a Web architecture with ECS, EKS or EC2, a function attached to the VPC, or an API without a VPC, beside a part sending to Firehose, a subscription filter (`cloudwatch -> firehose`), the same with Firehose's own auxiliary flow back to CloudWatch (`firehose ~> cloudwatch`), a bucket starting a function that sends to Firehose, a function attached to the VPC starting a Glue job, a crawler and a job started by functions, or a job started by Step Functions; with and without a pipeline deploying to the first service, two and three zones, both directions, both languages, named parts, and the routes answered `nat` and `endpoint`. None stopped. 180 were drawn with notes naming a line, 70 in English and 110 in Japanese; these are examples, and other shapes not measured may have such notes too. The same definitions without Firehose and Glue have none. A note naming a line is one that names the line's id (`edge-…`), in either language.
 
-50 of them write `cloudwatch -> firehose` and `firehose ~> cloudwatch` in one definition, so a main flow and an auxiliary flow join the same two parts in opposite directions; 28 of these have no pipeline. In 48 the notes name the label of the line from CloudWatch to Firehose, the line from Firehose to CloudWatch, or both. The smallest example, from left to right:
+| Language | Direction | Pipeline | Main and auxiliary flows between CloudWatch and Firehose | Other definitions |
+|---|---|---|---|---|
+| English | top to bottom | no | 12 of 60 | 0 of 184 |
+| English | top to bottom | yes | 16 of 60 | 12 of 184 |
+| English | left to right | no | 16 of 60 | 0 of 184 |
+| English | left to right | yes | 6 of 60 | 8 of 184 |
+| Japanese | top to bottom | no | 12 of 60 | 0 of 184 |
+| Japanese | top to bottom | yes | 12 of 60 | 12 of 184 |
+| Japanese | left to right | no | 40 of 60 | 0 of 184 |
+| Japanese | left to right | yes | 30 of 60 | 4 of 184 |
+
+144 of them write `cloudwatch -> firehose` and `firehose ~> cloudwatch` in one definition, so a main flow and an auxiliary flow join the same two parts in opposite directions; 80 of these have no pipeline. In all 144 the notes name the label of the line from CloudWatch to Firehose, the line from Firehose to CloudWatch, or both. Without `firehose ~> cloudwatch`, 112 of them have no such notes. The smallest example, from left to right:
 
 <!-- archwire-test: compile exit=0 -->
 ```yaml
@@ -132,9 +143,9 @@ set:
   direction: right
 ```
 
-The same definition in Japanese, from top to bottom, or without `firehose ~> cloudwatch` has no such notes. A function attached to the VPC in place of `lambda.api` (`- user -> apigateway(http) -> lambda.vpc -> aurora`) gives the same two notes.
+The notes name the label of `edge-cloudwatch-to-firehose` and the line `edge-firehose-to-cloudwatch`, in English and in Japanese. From top to bottom, in either language, or without `firehose ~> cloudwatch`, there are no such notes. A function attached to the VPC in place of `lambda.api` (`- user -> apigateway(http) -> lambda.vpc -> aurora`) gives the same two notes.
 
-The other 20 all have the pipeline. In 14 a service in the VPC sends its logs to CloudWatch (`ecs ~> cloudwatch`) and CloudWatch to Firehose, and the notes name the label of the line from CloudWatch to Firehose and lines from the pipeline to copies of the service; the same definitions in Japanese, or with `cloudwatch -> sns` in place of Firehose, have none. In 6 a function attached to the VPC behind API Gateway is beside a bucket starting a function, drawn from left to right, and the notes name the label of the line from the bucket and lines from the pipeline to copies of the function; the same definitions with a queue in place of Firehose or Glue have notes naming a line too.
+The other 36 all have the pipeline. In 28, 14 in each language, a service in the VPC sends its logs to CloudWatch (`ecs ~> cloudwatch`) and CloudWatch to Firehose, and the notes name the label of the line from CloudWatch to Firehose and lines from the pipeline to copies of the service; the same definitions with `cloudwatch -> sns` in place of Firehose have none. In 8, 6 in English and 2 in Japanese, a function attached to the VPC behind API Gateway is beside a bucket starting a function, drawn from left to right, and the notes name the label of the line from the bucket and lines from the pipeline to copies of the function; with a queue in place of Firehose or Glue, the 6 in English still have notes naming a line and the 2 in Japanese have none.
 
 ## Diagrams that are harder to read than they could be
 
