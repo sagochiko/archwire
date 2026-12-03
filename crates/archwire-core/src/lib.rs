@@ -1101,7 +1101,8 @@ mod tests {
 
     /// The notes of a compiled definition that name a line or a label it could not draw clear.
     fn unrouted(out: &Output) -> Vec<String> {
-        out.diagnostics.notes.iter().filter(|n| n.contains("could not avoid") || n.contains("could not be placed clear")).cloned().collect()
+        // Matched by the line's id, which the note holds in every language, not by its English words.
+        out.diagnostics.notes.iter().filter(|n| n.split_whitespace().any(|w| w.starts_with("edge-"))).cloned().collect()
     }
 
     // Fails if a part whose line to its zone's NAT gateway runs past another part of its row
