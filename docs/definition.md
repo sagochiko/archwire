@@ -82,6 +82,10 @@ The other services can be written in either. In a definition with a VPC, a Lambd
 | `codedeploy` | AWS CodeDeploy | | in the Region; with a VPC, in the CI/CD pipeline frame beside the VPC |
 | `ecr` | Amazon ECR | | in the Region; with a VPC, in the CI/CD pipeline frame beside the VPC |
 | `firehose` | Amazon Data Firehose | | in the Region |
+| `bedrock` | Amazon Bedrock, the models | | in the Region |
+| `bedrockagent` | Amazon Bedrock Agents Classic, an agent | | in the Region |
+| `bedrockkb` | Amazon Bedrock Knowledge Bases, a knowledge base | | in the Region |
+| `opensearch` | Amazon OpenSearch Service | `serverless` | in the Region |
 
 The Internet Gateway and the NAT gateways are added by archwire and cannot be written. Writing `nat` is `UNKNOWN_SERVICE`.
 
@@ -294,6 +298,21 @@ The accepted connections are listed pair by pair in `rules/aws/links.toml`, and 
 | `firehose` | `->` | `lambda` | Transform records |
 | `firehose` | `~>` | `cloudwatch` | Logs and metrics |
 | `glue` | `--` | `firehose` | Schema |
+| `lambda` | `->` | `bedrock` | Invoke model |
+| `ecs` | `->` | `bedrock` | Invoke model |
+| `ec2` | `->` | `bedrock` | Invoke model |
+| `eks` | `->` | `bedrock` | Invoke model |
+| `lambda` | `->` | `bedrockagent` | Invoke agent |
+| `bedrockagent` | `->` | `bedrock` | Invoke model |
+| `bedrockagent` | `->` | `bedrockkb` | Retrieve |
+| `bedrockagent` | `->` | `lambda` | Action group |
+| `s3` | `->` | `bedrockkb` | Ingest |
+| `bedrockkb` | `->` | `opensearch` | Store and search vectors |
+| `bedrockkb` | `->` | `bedrock` | Embed and generate |
+| `lambda` | `->` | `bedrockkb` | Retrieve |
+| `lambda` | `->` | `opensearch` | Search |
+| `ecs` | `->` | `opensearch` | Search |
+| `eks` | `->` | `opensearch` | Search |
 
 A pair means the services, whatever the parts are named: `lambda.resize -> s3.uploads` is the pair `lambda -> s3`.
 
@@ -314,6 +333,24 @@ A CI/CD pipeline is drawn with CodePipeline, CodeBuild, CodeDeploy and ECR. `s3 
 AWS Glue's crawler and ETL job are drawn in the Region outside the VPC, one each, apart from the Data Catalog, `glue`. `lambda -> gluecrawler` and `lambda -> gluejob` are a function starting a crawler or a job run, and `stepfunctions -> gluejob` a Step Functions task starting a job run. `gluecrawler -> s3` is a crawler crawling a bucket, and `gluejob -> s3` a job reading from and writing to buckets. `gluecrawler -> eventbridge` and `gluejob -> eventbridge` are the state change events AWS Glue sends to EventBridge, whose rules then send them on, such as `- gluecrawler -> eventbridge -> lambda.etl -> gluejob -> s3.processed`. `glue -- gluecrawler` and `glue -- gluejob` attach the Data Catalog whose tables the crawler creates and the job uses. A rule that targets a job (`eventbridge -> gluejob`), a job reaching Aurora or RDS (`gluejob -> aurora`, `gluejob -> rds`), and a crawler or a job writing on a main flow to the Data Catalog (`gluecrawler -> glue`) stop with `UNSUPPORTED`. A crawler that crawls the bucket whose event started it, `s3.raw -> lambda -> gluecrawler -> s3.raw`, closes a loop of main flows and stops with `UNSUPPORTED` too.
 
 Amazon Data Firehose, `firehose`, is drawn in the Region outside the VPC. `ec2 -> firehose`, `ecs -> firehose`, `eks -> firehose` and `lambda -> firehose` are an application putting records into a Firehose stream; from a private subnet, or from a function attached to the VPC, the line leaves a route to choose, `endpoint` or `nat`, like the other lines out of the VPC. `cloudwatch -> firehose` is a CloudWatch Logs subscription filter sending log events to the stream. `firehose -> s3` is the delivery to a bucket, and `firehose -> lambda` the function Firehose invokes to transform the records; the arrow points from Firehose to the function, because Firehose invokes it. `glue -- firehose` attaches the Data Catalog table whose schema Firehose uses to convert the record format, and `firehose ~> cloudwatch` is the stream's logs and metrics. A web ACL sending its logs (`waf -> firehose`), a rule targeting a stream (`eventbridge -> firehose`), and delivery to anything but S3 and a function stop with `UNSUPPORTED`.
+
+Amazon Bedrock is drawn with four services, each in the Region outside the VPC, one part each: `bedrock` for the models, `bedrockagent` for an agent, `bedrockkb` for a knowledge base, and `opensearch` for Amazon OpenSearch Service, with the kind `serverless` for an OpenSearch Serverless collection. The three Bedrock services share the Bedrock icon and differ by name; `opensearch(serverless)` changes only the name. `lambda -> bedrock`, `ecs -> bedrock`, `ec2 -> bedrock` and `eks -> bedrock` are an application invoking a model. `lambda -> bedrockagent` is a function invoking an agent, `bedrockagent -> bedrock` the foundation model the agent invokes, `bedrockagent -> bedrockkb` the agent querying its knowledge base, and `bedrockagent -> lambda` the Lambda function of an action group, which the agent invokes; the arrow points from the agent to that function. `s3 -> bedrockkb` is the data source the knowledge base ingests, `bedrockkb -> opensearch` the vector store where it stores the embeddings and searches them, and `bedrockkb -> bedrock` the models it uses to make the embeddings and, when asked, to generate a response. `lambda -> bedrockkb` is a function retrieving from a knowledge base, and `lambda -> opensearch`, `ecs -> opensearch` and `eks -> opensearch` an application searching OpenSearch itself. From a private subnet, or from a function attached to the VPC, each of these lines leaves a route to choose, `endpoint` or `nat`, like the other lines out of the VPC. The users and API Gateway do not reach a model or an agent without a function (`user -> bedrock` and `apigateway -> bedrockagent` stop with `UNSUPPORTED`), and the lines do not run backwards, such as `opensearch -> bedrockkb`.
+
+The function that invokes the agent and the function of its action group are two parts. Written as one, `- user -> apigateway(http) -> lambda -> bedrockagent -> lambda` closes a loop of main flows and stops with `UNSUPPORTED`. Give them two names:
+
+<!-- archwire-test: compile exit=0 case=agent-kb-ja -->
+```yaml
+flows:
+  - user -> cloudfront -> s3.web
+  - user -> apigateway(rest) -> lambda.api -> bedrockagent -> lambda.action -> dynamodb
+  - bedrockagent -> bedrockkb -> opensearch(serverless)
+  - bedrockagent -> bedrock
+  - cognito -- apigateway
+set:
+  lang: ja
+```
+
+`lambda.api` invokes the agent and `lambda.action` serves its action group; both are drawn in the Region, outside any VPC. This is the acceptance case `tests/cases/agent-kb-ja`.
 
 `ecs -> secretsmanager`, `ec2 -> secretsmanager` and `lambda -> secretsmanager` are a service, an instance or a function reading a secret, drawn from the part that reads it to Secrets Manager inside the Region frame. From a part in a private subnet, including a function attached to the VPC, the line leaves a route to choose like its other lines out of the VPC, `route.ecs.secretsmanager` answered `endpoint` or `nat`; a function outside the VPC reads it without a route. Secrets Manager is not attached to a part with `--`, because an association line would not show how a private subnet reaches it. The secret Aurora keeps for its master user (`aurora -> secretsmanager`), a rotation function (`secretsmanager -> lambda`) and a KMS key on a secret (`kms -- secretsmanager`) are not drawn.
 
@@ -346,11 +383,13 @@ For example, each of these stops with `UNSUPPORTED`:
 | `- user -> cloudfront -> s3` and `- cognito -- apigateway` | `flows[1]` | ``"`cognito -- apigateway` needs `apigateway` on a main flow (->) from `cloudtrail`, `cloudwatch`, `codepipeline`, `config`, `ec2`, `eventbridge`, `guardduty`, `inspector`, `s3`, `securityhub`, `user`"`` |
 | `- user -> apigateway(http) -> lambda -> sqs` and `- sqs -> lambda` | `flows[1]` | ``"`sqs -> lambda` closes a loop of main flows (->) through `lambda`, `sqs`; this version does not draw main flows that come back to a part"`` |
 | `- user -> cloudfront -> alb -> ecs -> aurora` and `- ecs -> s3 -> lambda -> aurora` | `flows[1]` | ``"`s3 -> lambda` brings a main flow (->) that left the subnets of the VPC at `ecs` back into them; this version does not draw main flows that leave the subnets and come back"`` |
+| `- user -> apigateway(http) -> lambda -> bedrockagent -> lambda` | `flows[0]` | ``"`bedrockagent -> lambda` closes a loop of main flows (->) through `lambda`, `bedrockagent`; this version does not draw main flows that come back to a part"`` |
+| `- user -> bedrock` | `flows[0]` | ``"`user -> bedrock` is not a supported connection"`` |
 | `- user -> apigateway(http) -> lambda -> internet` | `flows[0]` | ``"`lambda -> internet` needs `lambda` in a VPC; connect it to a part in a private subnet"`` |
 
 `alb -- waf` stops the same way as `alb -- acm`: write the attached part first. So do `user -> aurora`, `alb -> s3`, `user ~> alb`, `internet -> alb`, `ecs -> user` and `waf -> alb` in a definition with a VPC. The auxiliary flows `cloudfront ~> s3` and `cloudfront ~> cloudwatch` are accepted in every definition, and so is `- user -> alb` alone.
 
-A main flow from a part in a private subnet to a part in the Region outside the VPC leaves a hole for its route, see [choose](#choose). With the list above that is `ecs` to `s3`, `dynamodb`, `cloudwatch`, `sqs`, `sns`, `secretsmanager` or `ecr`, `ec2` to `s3`, `dynamodb`, `cloudwatch`, `ssm`, `sqs`, `sns` or `secretsmanager`, `aurora` to `s3`, and a function attached to the VPC to `s3`, `dynamodb`, `sqs`, `sns`, `eventbridge` or `secretsmanager`. A queue that invokes a function attached to the VPC, `sqs -> lambda`, leaves no hole: the Lambda service reads the queue and passes the messages to the function. A table's stream, `dynamodb -> lambda`, leaves none either.
+A main flow from a part in a private subnet to a part in the Region outside the VPC leaves a hole for its route, see [choose](#choose). With the list above that is `ecs` to `s3`, `dynamodb`, `cloudwatch`, `sqs`, `sns`, `secretsmanager` or `ecr`, `ec2` to `s3`, `dynamodb`, `cloudwatch`, `ssm`, `sqs`, `sns` or `secretsmanager`, `aurora` to `s3`, and a function attached to the VPC to `s3`, `dynamodb`, `sqs`, `sns`, `eventbridge` or `secretsmanager`. Lines to `bedrock` from ECS, EKS, EC2 and a function attached to the VPC, to `opensearch` from ECS, EKS and such a function, and to `bedrockagent` and `bedrockkb` from such a function leave a hole too. A queue that invokes a function attached to the VPC, `sqs -> lambda`, leaves no hole: the Lambda service reads the queue and passes the messages to the function. A table's stream, `dynamodb -> lambda`, leaves none either.
 
 ## Definitions with a VPC
 
@@ -703,7 +742,7 @@ flows:
 {
   "versions": {
     "archwire": "0.1.1",
-    "rules": "2026.12.06"
+    "rules": "2026.12.07"
   },
   "derived": [],
   "holes": [],
@@ -718,6 +757,9 @@ flows:
         "apigateway",
         "athena",
         "aurora",
+        "bedrock",
+        "bedrockagent",
+        "bedrockkb",
         "cloudfront",
         "cloudtrail",
         "cloudwatch",
@@ -741,6 +783,7 @@ flows:
         "internet",
         "kms",
         "lambda",
+        "opensearch",
         "rds",
         "route53",
         "s3",

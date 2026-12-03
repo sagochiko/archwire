@@ -121,6 +121,7 @@ The skill tells the agent to read `archwire list` before writing, to ask you whe
 - EKS drawn once in each private subnet like ECS, to show where its workloads run; the control plane, node groups and Pods are not drawn
 - A Glue crawler started by a Lambda function and an ETL job started by a Lambda function or Step Functions, reading and writing S3 and sending their state changes to EventBridge, with the Glue Data Catalog attached
 - A Data Firehose stream that EC2, ECS, EKS, a Lambda function or a CloudWatch Logs subscription filter puts records into, delivering to S3 through a transformation function
+- Amazon Bedrock: a model invoked by a Lambda function, ECS, EKS or EC2, an agent a function invokes with its action group function and knowledge base, and a knowledge base that ingests from S3 and stores its vectors in OpenSearch Service or OpenSearch Serverless
 
 A diagram has at most one VPC. The Region is `ap-northeast-1`, the only one in this version. Labels are in English, or in Japanese with `lang: ja` under `set`. Diagrams run from top to bottom, or from left to right with `direction: right`. Every service and setting is listed in [Writing a definition](https://github.com/sagochiko/archwire/blob/main/docs/definition.md#services).
 

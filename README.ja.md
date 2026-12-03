@@ -121,6 +121,7 @@ skill はエージェントに3つのことを指示している。定義を書�
 - ECS と同じく、プライベートサブネットに AZ ごとに1つずつ描く EKS。ワークロードの動く場所として描き、コントロールプレーン、ノードグループ、ポッドは描かない
 - Lambda 関数が始める Glue のクローラと、Lambda 関数か Step Functions が始める Glue の ETL ジョブ。S3 を読み書きし、状態の変化を EventBridge へ送る。Glue Data Catalog も付けられる
 - EC2、ECS、EKS、Lambda 関数、CloudWatch Logs のサブスクリプションフィルターからレコードを受け取り、変換の関数を通して S3 へ届ける Data Firehose のストリーム
+- Amazon Bedrock。Lambda 関数、ECS、EKS、EC2 が呼ぶモデル、関数が呼ぶエージェントとそのアクショングループの関数とナレッジベース、S3 から取り込んでベクトルを OpenSearch Service か OpenSearch Serverless に置くナレッジベースを描ける
 
 1つの図に描ける VPC は1つまで。リージョンは `ap-northeast-1` で、この版ではほかを選べない。ラベルは英語で、`set` の下に `lang: ja` と書けば日本語になる。図は上から下へ流れ、`direction: right` と書けば左から右へ流れる。サービスと設定の一覧は [Writing a definition](https://github.com/sagochiko/archwire/blob/main/docs/definition.md#services) にある。
 
