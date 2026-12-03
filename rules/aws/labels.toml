@@ -340,6 +340,38 @@ ja = "レコードの変換"
 en = "Schema"
 ja = "スキーマ"
 
+[invoke_model]
+en = "Invoke model"
+ja = "モデルの呼び出し"
+
+[invoke_agent]
+en = "Invoke agent"
+ja = "エージェントの呼び出し"
+
+[retrieve]
+en = "Retrieve"
+ja = "情報の取得"
+
+[action_group]
+en = "Action group"
+ja = "アクショングループ"
+
+[ingest]
+en = "Ingest"
+ja = "取り込み"
+
+[store_search_vectors]
+en = "Store and search vectors"
+ja = "ベクトルの保存と検索"
+
+[embed_generate]
+en = "Embed and generate"
+ja = "埋め込みと生成"
+
+[search]
+en = "Search"
+ja = "検索"
+
 [group_cicd]
 en = "CI/CD pipeline"
 ja = "CI/CD パイプライン"

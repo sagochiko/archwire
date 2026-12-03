@@ -945,3 +945,93 @@ from = "glue"
 to = "firehose"
 rel = "assoc"
 label = "schema"
+
+[[link]]
+from = "lambda"
+to = "bedrock"
+rel = "main"
+label = "invoke_model"
+
+[[link]]
+from = "ecs"
+to = "bedrock"
+rel = "main"
+label = "invoke_model"
+
+[[link]]
+from = "ec2"
+to = "bedrock"
+rel = "main"
+label = "invoke_model"
+
+[[link]]
+from = "eks"
+to = "bedrock"
+rel = "main"
+label = "invoke_model"
+
+[[link]]
+from = "lambda"
+to = "bedrockagent"
+rel = "main"
+label = "invoke_agent"
+
+[[link]]
+from = "bedrockagent"
+to = "bedrock"
+rel = "main"
+label = "invoke_model"
+
+[[link]]
+from = "bedrockagent"
+to = "bedrockkb"
+rel = "main"
+label = "retrieve"
+
+[[link]]
+from = "bedrockagent"
+to = "lambda"
+rel = "main"
+label = "action_group"
+
+[[link]]
+from = "s3"
+to = "bedrockkb"
+rel = "main"
+label = "ingest"
+
+[[link]]
+from = "bedrockkb"
+to = "opensearch"
+rel = "main"
+label = "store_search_vectors"
+
+[[link]]
+from = "bedrockkb"
+to = "bedrock"
+rel = "main"
+label = "embed_generate"
+
+[[link]]
+from = "lambda"
+to = "bedrockkb"
+rel = "main"
+label = "retrieve"
+
+[[link]]
+from = "lambda"
+to = "opensearch"
+rel = "main"
+label = "search"
+
+[[link]]
+from = "ecs"
+to = "opensearch"
+rel = "main"
+label = "search"
+
+[[link]]
+from = "eks"
+to = "opensearch"
+rel = "main"
+label = "search"

@@ -481,6 +481,46 @@ shape = "kinesis_data_firehose"
 color = "#8C4FFF"
 label = "Amazon Data Firehose"
 
+[[service]]
+key = "bedrock"
+scope = "regional"
+place = "single"
+icon = "service"
+shape = "bedrock"
+color = "#01A88D"
+label = "Amazon Bedrock"
+
+[[service]]
+key = "bedrockagent"
+scope = "regional"
+place = "single"
+icon = "service"
+shape = "bedrock"
+color = "#01A88D"
+label = "Amazon Bedrock Agents Classic"
+
+[[service]]
+key = "bedrockkb"
+scope = "regional"
+place = "single"
+icon = "service"
+shape = "bedrock"
+color = "#01A88D"
+label = "Amazon Bedrock Knowledge Bases"
+
+[[service]]
+key = "opensearch"
+scope = "regional"
+place = "single"
+icon = "service"
+shape = "elasticsearch_service"
+color = "#8C4FFF"
+label = "Amazon OpenSearch Service"
+
+[service.options.serverless]
+shape = "elasticsearch_service"
+label = "Amazon OpenSearch Serverless"
+
 # Parts of services with the same `group` are drawn in one frame inside the Region when the
 # diagram has a VPC, with a part that only feeds them. `label` is a key of labels.toml, `rule`
 # gives the frame its reason.

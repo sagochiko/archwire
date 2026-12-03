@@ -1949,6 +1949,7 @@ mod tests {
             ("lambda", "bedrockkb", m, "retrieve", "flows:\n  - user -> apigateway(http) -> lambda -> bedrockkb\n", "lambda", "bedrockkb"),
             ("lambda", "opensearch", m, "search", "flows:\n  - user -> apigateway(http) -> lambda -> opensearch\n", "lambda", "opensearch"),
             ("ecs", "opensearch", m, "search", "flows:\n  - user -> alb -> ecs -> opensearch\nchoose:\n  route.ecs.opensearch: nat\n", "ecs-1a", "opensearch"),
+            ("eks", "opensearch", m, "search", "flows:\n  - user -> alb -> eks -> opensearch\nchoose:\n  route.eks.opensearch: endpoint\n", "eks-1a", "opensearch"),
         ];
         for p in pairs {
             pair_is_drawn(&r, p);
@@ -1971,6 +1972,7 @@ mod tests {
             ("flows:\n  - user -> apigateway(http) -> lambda -> aurora\n  - lambda -> bedrockkb\n", "lambda", "bedrockkb"),
             ("flows:\n  - user -> apigateway(http) -> lambda -> aurora\n  - lambda -> opensearch\n", "lambda", "opensearch"),
             ("flows:\n  - user -> alb -> ecs -> aurora\n  - ecs -> opensearch\n", "ecs", "opensearch"),
+            ("flows:\n  - user -> alb -> eks -> aurora\n  - eks -> opensearch\n", "eks", "opensearch"),
         ] {
             let (_, d) = passes(base);
             let hole = format!("route.{from}.{to}");
@@ -1998,12 +2000,12 @@ mod tests {
             ("bedrock", "Amazon Bedrock Knowledge Bases"),
             ("elasticsearch_service", "Amazon OpenSearch Service"),
         ] {
-            assert!(x.contains(&format!("resIcon=mxgraph.aws4.{shape};")), "no {shape} icon");
-            assert!(x.contains(&format!("value=\"{name}\"")), "no {name}");
+            assert!(x.contains(&format!("resIcon=mxgraph.aws4.{shape}\"")), "no {shape} icon");
+            assert!(x.contains(&format!("label=\"{name}\"")), "no {name}");
         }
         for (written, name) in [("opensearch", "Amazon OpenSearch Service"), ("opensearch(serverless)", "Amazon OpenSearch Serverless")] {
             let x = crate::compile(&format!("flows:\n  - s3 -> bedrockkb -> {written}\n")).drawio.unwrap();
-            assert!(x.contains("resIcon=mxgraph.aws4.elasticsearch_service;") && x.contains(&format!("value=\"{name}\"")), "{written}");
+            assert!(x.contains("resIcon=mxgraph.aws4.elasticsearch_service\"") && x.contains(&format!("label=\"{name}\"")), "{written}");
         }
         assert_eq!(r.service("opensearch").unwrap().options.keys().collect::<Vec<_>>(), ["serverless"]);
     }
@@ -2028,7 +2030,6 @@ mod tests {
             ("apigateway -> bedrockagent", "apigateway", "bedrockagent", Main),
             ("cloudfront -> opensearch", "cloudfront", "opensearch", Main),
             ("ec2 -> opensearch", "ec2", "opensearch", Main),
-            ("eks -> opensearch", "eks", "opensearch", Main),
             ("ecs -> bedrockagent", "ecs", "bedrockagent", Main),
             ("ecs -> bedrockkb", "ecs", "bedrockkb", Main),
             ("firehose -> opensearch", "firehose", "opensearch", Main),
@@ -2039,7 +2040,7 @@ mod tests {
             ("bedrockagent -> dynamodb", "bedrockagent", "dynamodb", Main),
             ("bedrock ~> cloudwatch", "bedrock", "cloudwatch", Aux),
             ("kms -- opensearch", "kms", "opensearch", Rel::Assoc),
-            ("bedrockkb -- opensearch", "bedrockkb", "opensearch", Rel::Assoc),
+            ("bedrock -- opensearch", "bedrock", "opensearch", Rel::Assoc),
             ("lambda ~> bedrock", "lambda", "bedrock", Aux),
         ] {
             assert!(r.link(from, to, rel).is_none(), "links.toml accepts `{line}`");
