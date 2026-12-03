@@ -1,0 +1,6 @@
+flows:
+  - user -> apigateway(http) -> lambda -> bedrockagent
+  - bedrockagent -> lambda
+  - user -> bedrock
+  - firehose -> opensearch
+  - opensearch -> bedrockkb

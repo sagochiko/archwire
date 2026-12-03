@@ -1,0 +1,8 @@
+flows:
+  - user -> cloudfront -> s3.web
+  - user -> apigateway(rest) -> lambda.api -> bedrockagent -> lambda.action -> dynamodb
+  - bedrockagent -> bedrockkb -> opensearch(serverless)
+  - bedrockagent -> bedrock
+  - cognito -- apigateway
+set:
+  lang: ja

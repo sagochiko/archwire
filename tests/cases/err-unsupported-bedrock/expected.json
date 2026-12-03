@@ -1,0 +1,44 @@
+{
+  "versions": {
+    "archwire": "0.1.1",
+    "rules": "2026.12.07"
+  },
+  "derived": [],
+  "holes": [],
+  "errors": [
+    {
+      "code": "UNSUPPORTED",
+      "at": "flows[2]",
+      "got": "user -> bedrock",
+      "allowed": [],
+      "rule": null,
+      "message": "`user -> bedrock` is not a supported connection"
+    },
+    {
+      "code": "UNSUPPORTED",
+      "at": "flows[3]",
+      "got": "firehose -> opensearch",
+      "allowed": [],
+      "rule": null,
+      "message": "`firehose -> opensearch` is not a supported connection"
+    },
+    {
+      "code": "UNSUPPORTED",
+      "at": "flows[4]",
+      "got": "opensearch -> bedrockkb",
+      "allowed": [],
+      "rule": null,
+      "message": "`opensearch -> bedrockkb` is not a supported connection"
+    },
+    {
+      "code": "UNSUPPORTED",
+      "at": "flows[1]",
+      "got": "bedrockagent -> lambda",
+      "allowed": [],
+      "rule": null,
+      "message": "`bedrockagent -> lambda` closes a loop of main flows (->) through `lambda`, `bedrockagent`; this version does not draw main flows that come back to a part"
+    }
+  ],
+  "warnings": [],
+  "notes": []
+}

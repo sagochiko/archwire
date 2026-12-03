@@ -1,7 +1,7 @@
 {
   "versions": {
     "archwire": "0.1.1",
-    "rules": "2026.12.06"
+    "rules": "2026.12.07"
   },
   "derived": [],
   "holes": [],
@@ -16,6 +16,9 @@
         "apigateway",
         "athena",
         "aurora",
+        "bedrock",
+        "bedrockagent",
+        "bedrockkb",
         "cloudfront",
         "cloudtrail",
         "cloudwatch",
@@ -39,6 +42,7 @@
         "internet",
         "kms",
         "lambda",
+        "opensearch",
         "rds",
         "route53",
         "s3",
