@@ -1488,7 +1488,8 @@ pub(super) fn rows(f: &Flow, r: i32, sweep_back: bool) -> Vec<i32> {
 /// The line plans, in model order, one per semantic edge. Main lines leave at the end of their
 /// part along the main axis and enter at the start of the next, bending halfway to whatever comes
 /// next along the main axis; side lines join the part before across to the part after, bending
-/// halfway between what lies on the line of the first and the second. Every plan is a first try
+/// halfway between what lies on the line of the first and the second, and, left to right, join
+/// two parts level in height by their bottoms, below both. Every plan is a first try
 /// the router may change, on no band, along `axis`.
 fn plans(model: &Model, layout: &Layout, col_u: &[i32], axis: Axis) -> Vec<LinePlan> {
     let find = |id: &str| layout.icons.iter().find(|i| i.id == id);
@@ -1525,6 +1526,16 @@ fn plans(model: &Model, layout: &Layout, col_u: &[i32], axis: Axis) -> Vec<LineP
         } else if e.rel == Rel::Main {
             let bend = if av == bv { Bend::Straight } else { bend_at(axis, true, past_the_vpc(layout, a, b, axis, turn)) };
             (main_end, main_start, bend)
+        } else if av == bv && axis == Axis::Right {
+            // Ends level in height, left to right: out of the bottom of both and back along a
+            // channel below both icons and names. Out of the bottom of one and into the top of
+            // the other runs round that one, across whatever lies between them, such as a main
+            // line joining the two the other way and its label above it. Down the page the
+            // first draft is kept: the sides of level parts there hold the labels of the main
+            // lines on one hand and the lines from the column before on the other, and a
+            // channel along either put lines or labels in the way where the draft did not.
+            let past = |i: &Icon, at: i32| at + uv(axis, spans(i)).1 .1;
+            (cross_end, cross_end, bend_at(axis, false, past(a, av).max(past(b, bv)) + NAME_ROOM))
         } else {
             let first = av <= bv;
             let (one, one_at, two_at) = if first { (a, (au, av), (bu, bv)) } else { (b, (bu, bv), (au, av)) };
@@ -2601,6 +2612,31 @@ set:
         assert_eq!((cw.exit, cw.entry), (Side::Bottom, Side::Top));
         let co = plan(&p, "cognito", "apigateway");
         assert_eq!((co.exit, co.entry), (Side::Top, Side::Bottom));
+    }
+
+    // Fails if, left to right, a side line between two parts level in height is planned out of
+    // the bottom of one and into the top of the other: that way runs round the part it enters,
+    // across the main line joining the two and its label (issue #70). It leaves and enters the
+    // bottom of both, and runs along below both icons and names.
+    #[test]
+    fn a_side_line_between_level_parts_leaves_and_enters_their_bottoms() {
+        let src = "flows:\n  - user -> apigateway(http) -> lambda.api\n  - cloudwatch -> firehose -> s3.logs\n  - firehose ~> cloudwatch\n";
+        let (_, p) = placed(src);
+        assert_eq!(at(&p, "cloudwatch").y, at(&p, "firehose").y);
+        let back = plan(&p, "firehose", "cloudwatch");
+        assert_eq!((back.exit, back.entry), (Side::Bottom, Side::Bottom));
+        let below = ["cloudwatch", "firehose"]
+            .iter()
+            .map(|id| {
+                let i = p.layout.icons.iter().find(|i| i.id == *id).unwrap();
+                (i.rect.y + i.rect.h).max(name_area(i).y + name_area(i).h)
+            })
+            .max()
+            .unwrap();
+        match back.bend {
+            Bend::AtY(y) => assert!(y > below, "{y} {below}"),
+            ref other => panic!("{other:?}"),
+        }
     }
 
     #[test]

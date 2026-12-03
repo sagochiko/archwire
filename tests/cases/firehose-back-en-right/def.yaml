@@ -1,0 +1,6 @@
+flows:
+  - user -> apigateway(http) -> lambda.api
+  - cloudwatch -> firehose -> s3.logs
+  - firehose ~> cloudwatch
+set:
+  direction: right

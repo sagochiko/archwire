@@ -1128,6 +1128,33 @@ mod tests {
         }
     }
 
+    // Fails if a main flow and an auxiliary flow joining the same two parts in opposite
+    // directions (`cloudwatch -> firehose` and `firehose ~> cloudwatch`) come out with a note
+    // naming a line (issue #70). Left to right the two parts stand level, and the auxiliary line
+    // left one by its bottom and entered the other by its top, so it ran round that part and
+    // across the main line between them and its label. So beside an API without a VPC, a
+    // function in the VPC, a function and a service sending their own logs to CloudWatch, in
+    // both languages; and, but for the service in the VPC, top to bottom too.
+    #[test]
+    fn a_main_and_an_auxiliary_flow_joining_two_parts_both_ways_are_drawn_clear() {
+        let heads = [
+            ("  - user -> apigateway(http) -> lambda.api\n", &["down", "right"][..]),
+            ("  - user -> apigateway(http) -> lambda.vpc -> aurora\n", &["down", "right"][..]),
+            ("  - user -> apigateway(http) -> lambda -> dynamodb\n  - lambda ~> cloudwatch\n", &["down", "right"][..]),
+            ("  - user -> alb -> ecs -> aurora\n  - ecs ~> cloudwatch\n", &["right"][..]),
+        ];
+        for (head, directions) in heads {
+            for direction in directions {
+                for lang in ["en", "ja"] {
+                    let src = format!("flows:\n{head}  - cloudwatch -> firehose -> s3.logs\n  - firehose ~> cloudwatch\nset:\n  direction: {direction}\n  lang: {lang}\n");
+                    let out = compile(&src);
+                    assert_eq!(out.diagnostics.exit_code(), 0, "{src}\n{:?}", out.diagnostics.errors);
+                    assert!(unrouted(&out).is_empty(), "{src}\n{:?}", unrouted(&out));
+                }
+            }
+        }
+    }
+
     // Fails if two load balancers whose services a pipeline deploys to, with a line from the
     // first service to Secrets Manager, come out with a note naming a line (issue #64). Secrets
     // Manager stands in the column right of the VPC, level with the services, and its wide name
