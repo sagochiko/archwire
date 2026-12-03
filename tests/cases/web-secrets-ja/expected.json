@@ -1,7 +1,7 @@
 {
   "versions": {
     "archwire": "0.1.1",
-    "rules": "2026.12.05"
+    "rules": "2026.12.06"
   },
   "derived": [
     {
@@ -45,6 +45,14 @@
       "source": "https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/Aurora.CreateInstance.html"
     },
     {
+      "target": "vpc",
+      "added": true,
+      "kind": "constraint",
+      "rule": "ecs-tasks-in-subnet",
+      "reason": "Amazon ECS で EC2 インスタンスを使うときは、クラスターを作るときに指定したサブネットにインスタンスが起動され、タスクはそのサブネットで動く。Fargate では、タスクを実行するときかサービスを作るときにサブネットを指定する。そのため、VPC を描く。",
+      "source": "https://docs.aws.amazon.com/AmazonECS/latest/developerguide/ecs-configuration.html"
+    },
+    {
       "target": "az",
       "added": true,
       "kind": "constraint",
@@ -59,6 +67,14 @@
       "rule": "aurora-subnet-group-two-azs",
       "reason": "Aurora の DB クラスターに選ぶ DB サブネットグループは、少なくとも2つのアベイラビリティゾーンを覆わなければならない。archwire は、2つ以上のアベイラビリティゾーンを描く。",
       "source": "https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/Aurora.CreateInstance.html"
+    },
+    {
+      "target": "az",
+      "added": true,
+      "kind": "constraint",
+      "rule": "subnet-in-one-az",
+      "reason": "サブネットはそれぞれ1つのアベイラビリティゾーンの中に収まらなければならず、ゾーンをまたげないので、各サブネットをそのアベイラビリティゾーンの枠の中に描く。",
+      "source": "https://docs.aws.amazon.com/vpc/latest/userguide/configure-subnets.html"
     },
     {
       "target": "az",

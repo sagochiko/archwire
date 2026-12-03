@@ -1,7 +1,7 @@
 {
   "versions": {
     "archwire": "0.1.1",
-    "rules": "2026.12.05"
+    "rules": "2026.12.06"
   },
   "derived": [
     {
@@ -40,6 +40,14 @@
       "target": "vpc",
       "added": true,
       "kind": "constraint",
+      "rule": "ecs-tasks-in-subnet",
+      "reason": "Amazon ECS で EC2 インスタンスを使うときは、クラスターを作るときに指定したサブネットにインスタンスが起動され、タスクはそのサブネットで動く。Fargate では、タスクを実行するときかサービスを作るときにサブネットを指定する。そのため、VPC を描く。",
+      "source": "https://docs.aws.amazon.com/AmazonECS/latest/developerguide/ecs-configuration.html"
+    },
+    {
+      "target": "vpc",
+      "added": true,
+      "kind": "constraint",
       "rule": "db-instance-in-vpc",
       "reason": "Amazon RDS の DB インスタンスは仮想プライベートクラウド（VPC）の中にあるので、VPC を描く。",
       "source": "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_VPC.WorkingWithRDSInstanceinaVPC.html"
@@ -51,6 +59,14 @@
       "rule": "alb-spans-two-azs",
       "reason": "Application Load Balancer には、2つ以上のアベイラビリティゾーンのサブネットが要る。",
       "source": "https://docs.aws.amazon.com/elasticloadbalancing/latest/application/application-load-balancers.html"
+    },
+    {
+      "target": "az",
+      "added": true,
+      "kind": "constraint",
+      "rule": "subnet-in-one-az",
+      "reason": "サブネットはそれぞれ1つのアベイラビリティゾーンの中に収まらなければならず、ゾーンをまたげないので、各サブネットをそのアベイラビリティゾーンの枠の中に描く。",
+      "source": "https://docs.aws.amazon.com/vpc/latest/userguide/configure-subnets.html"
     },
     {
       "target": "az",

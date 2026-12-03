@@ -406,6 +406,11 @@ impl Rules {
             if !in_vpc && s.subnet.is_some() {
                 problems.push(problem("SERVICE_SUBNET_OUTSIDE_VPC", &s.key, "only a VPC service may have `subnet`".into()));
             }
+            // A definition whose only part in the VPC is this service draws the VPC and its zones,
+            // which are added frames and need a reason. The parts only inference adds never are.
+            if in_vpc && !s.derived_only && s.vpc_reasons.is_none() {
+                problems.push(problem("SERVICE_NO_VPC_REASONS", &s.key, "a VPC service that a definition can write needs `vpc_reasons`".into()));
+            }
             if !in_vpc && s.vpc_reasons.is_some() {
                 problems.push(problem("SERVICE_VPC_REASONS_OUTSIDE_VPC", &s.key, "only a VPC service may have `vpc_reasons`".into()));
             }
@@ -1185,6 +1190,29 @@ mod tests {
         assert_eq!((e[0].code.as_str(), e[0].at.as_deref()), ("SERVICE_UNKNOWN_RULE", Some("ec2")), "{e:?}");
     }
 
+    // Fails if a VPC service that a definition can write loads without `vpc_reasons`, so that a
+    // definition with only that service in the VPC would draw the VPC and its zones without a
+    // reason (issue #68), or if the services only inference adds are asked for them.
+    #[test]
+    fn every_writable_vpc_service_has_vpc_reasons() {
+        let [services, rules, labels, links] = builtin_files();
+        let r = Rules::builtin();
+        let vpc: Vec<_> = r.services().filter(|s| s.scope == Scope::Vpc).collect();
+        let writable: Vec<_> = vpc.iter().filter(|s| !s.derived_only).map(|s| s.key.as_str()).collect();
+        assert_eq!(writable, ["alb", "aurora", "ec2", "ecs", "eks", "rds"]);
+        assert!(vpc.iter().filter(|s| s.derived_only).all(|s| s.vpc_reasons.is_none()));
+        for key in writable {
+            let start = services.find(&format!("[[service]]\nkey = \"{key}\"\n")).unwrap();
+            let end = start + 1 + services[start + 1..].find("[[service]]").unwrap();
+            let line_start = start + services[start..end].find("vpc_reasons = ").unwrap();
+            let line_end = line_start + services[line_start..].find('\n').unwrap() + 1;
+            let without = format!("{}{}", &services[..line_start], &services[line_end..]);
+            let e = Rules::load(&without, rules, labels, links).err().unwrap_or_else(|| panic!("{key} loaded without vpc_reasons"));
+            let found: Vec<_> = e.iter().map(|p| (p.code.as_str(), p.at.as_deref())).collect();
+            assert_eq!(found, [("SERVICE_NO_VPC_REASONS", Some(key))], "{e:?}");
+        }
+    }
+
     // Fails if a subnet tier written on a connection, or the NAT rule of a service, is read but not kept.
     #[test]
     fn subnet_tiers_and_nat_rules_are_kept_when_loaded() {
@@ -1289,7 +1317,8 @@ mod tests {
     }
 
     // Fails if the reasons the VPC and its zones get cannot be read from the data of the load
-    // balancer, of Aurora, of EC2 or of RDS, if one is written wrong, or if another service is given them.
+    // balancer, of Aurora, of EC2, of ECS, of EKS or of RDS, if one is written wrong, or if another
+    // service is given them.
     #[test]
     fn the_load_balancer_and_aurora_give_the_vpc_its_reasons() {
         let r = Rules::builtin();
@@ -1319,7 +1348,13 @@ mod tests {
             default_azs: "default-two-azs-for-cluster".into(),
         };
         assert_eq!(r.service("eks").unwrap().vpc_reasons.as_ref(), Some(&eks));
-        for k in r.service_keys().into_iter().filter(|k| !["alb", "aurora", "ec2", "eks", "rds"].contains(&k.as_str())) {
+        let ecs = VpcReasons {
+            vpc: "ecs-tasks-in-subnet".into(),
+            az: vec!["subnet-in-one-az".into()],
+            default_azs: "default-two-azs-for-tasks".into(),
+        };
+        assert_eq!(r.service("ecs").unwrap().vpc_reasons.as_ref(), Some(&ecs));
+        for k in r.service_keys().into_iter().filter(|k| !["alb", "aurora", "ec2", "ecs", "eks", "rds"].contains(&k.as_str())) {
             assert_eq!(r.service(&k).unwrap().vpc_reasons, None, "{k}");
         }
     }

@@ -1,7 +1,7 @@
 {
   "versions": {
     "archwire": "0.1.1",
-    "rules": "2026.12.05"
+    "rules": "2026.12.06"
   },
   "derived": [
     {
@@ -37,12 +37,28 @@
       "source": "https://docs.aws.amazon.com/elasticloadbalancing/latest/application/create-application-load-balancer.html"
     },
     {
+      "target": "vpc",
+      "added": true,
+      "kind": "constraint",
+      "rule": "ecs-tasks-in-subnet",
+      "reason": "When Amazon ECS uses EC2 instances, it launches them in the subnet specified when the cluster is created, and the tasks run in that subnet; for Fargate, the subnet is specified when a task is run or a service is created. So a VPC is drawn.",
+      "source": "https://docs.aws.amazon.com/AmazonECS/latest/developerguide/ecs-configuration.html"
+    },
+    {
       "target": "az",
       "added": true,
       "kind": "constraint",
       "rule": "alb-spans-two-azs",
       "reason": "An Application Load Balancer requires subnets in at least two Availability Zones.",
       "source": "https://docs.aws.amazon.com/elasticloadbalancing/latest/application/application-load-balancers.html"
+    },
+    {
+      "target": "az",
+      "added": true,
+      "kind": "constraint",
+      "rule": "subnet-in-one-az",
+      "reason": "Each subnet must reside entirely within one Availability Zone and cannot span zones, so each subnet is drawn inside the frame of its Availability Zone.",
+      "source": "https://docs.aws.amazon.com/vpc/latest/userguide/configure-subnets.html"
     },
     {
       "target": "az",

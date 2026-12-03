@@ -703,7 +703,7 @@ flows:
 {
   "versions": {
     "archwire": "0.1.1",
-    "rules": "2026.12.05"
+    "rules": "2026.12.06"
   },
   "derived": [],
   "holes": [],

@@ -119,7 +119,7 @@ fn case_list_matches_the_cases_folder() {
             "api-bus-en-right", "api-fanout-en-right", "api-http-ja", "api-http-ja-down", "api-kms-ja", "api-merged-ja", "api-merged-ja-down",
             "api-min-en", "api-names-ja", "api-queue-ja", "api-rest-en", "api-secrets-en-right", "api-states-en-right", "api-stream-ja", "aux-to-side",
             "cicd-site-en", "cloudfront-lines-ja", "detect-config-en", "detect-hub-ja", "detect-respond-en", "detect-trail-en", "direct-upload-en", "ec2-aurora-ja",
-            "ec2-codedeploy-ja", "ec2-internet-en", "ec2-s3-endpoint-ja", "ec2-ssm-en", "edge-route53-en-right", "edge-waf-en", "endpoint-3az-en", "endpoint-3az-ja",
+            "ec2-codedeploy-ja", "ec2-internet-en", "ec2-s3-endpoint-ja", "ec2-ssm-en", "ecs-codepipeline-en", "edge-route53-en-right", "edge-waf-en", "endpoint-3az-en", "endpoint-3az-ja",
             "endpoint-ja", "endpoint-ja-right", "err-unknown-service", "err-unsupported", "err-unsupported-aurora", "err-unsupported-cicd",
             "err-unsupported-eks-etl", "err-unsupported-links", "err-unsupported-rds", "err-unsupported-secrets", "etl-states-ja", "firehose-logs-ja", "glue-crawler-en",
             "hole-apigateway", "hole-s3", "mix-beside-ja", "mix-codepipeline-ja", "mix-logs-ja",

@@ -16,7 +16,7 @@ These fields decide more of what happens to a part:
 | `egress = true` | where traffic leaving the VPC goes. A main flow to it is not drawn as a part: archwire adds NAT gateways and the lines through them instead. The part the flow comes from must be in a private subnet | `internet` |
 | `kind_hole = true` | a part written without a kind is a hole | `apigateway`, whose kinds are `http` and `rest` |
 | `place_rule` | the rule, or the list of rules, that explains where the part is drawn, instead of the rules its `scope` and `place` give | `cognito` uses `cognito-user-pool-in-one-region`, `ec2` uses `instances-in-private`, `eks` uses `eks-workload-in-private`, `rds` uses `db-instance-in-private`, `multi-az-db-instance-by-default` and `multi-az-standby-serves-no-reads` |
-| `vpc_reasons` | for a VPC service, the rules that give the VPC (`vpc`), its zones (`az`) and their default number (`default_azs`) their reasons. The VPC and the zones get those of every part in the definition that has them, constraints first, each rule once, the services in the order of their keys; `default_azs` is that of the first of those services, given only when the definition does not write `azs` (see [Reasons of the VPC and its zones](report.md#reasons-of-the-vpc-and-its-zones)). `az` names at least one rule, so the zones keep a reason when the definition gives their number | `alb`, `ec2`, `eks`, `aurora` and `rds` |
+| `vpc_reasons` | for a VPC service, the rules that give the VPC (`vpc`), its zones (`az`) and their default number (`default_azs`) their reasons. The VPC and the zones get those of every part in the definition that has them, constraints first, each rule once, the services in the order of their keys; `default_azs` is that of the first of those services, given only when the definition does not write `azs` (see [Reasons of the VPC and its zones](report.md#reasons-of-the-vpc-and-its-zones)). `az` names at least one rule, so the zones keep a reason when the definition gives their number. Every VPC service that is not `derived_only` has it, so a definition whose only part in the VPC is that service still gives the VPC and its zones their reasons | `alb`, `ecs`, `ec2`, `eks`, `aurora` and `rds` |
 | `nat_rule` | the rule a part gets when its traffic leaves the VPC through a NAT gateway | `lambda` uses `attached-function-internet-through-nat` |
 | `group` | the group whose frame holds the part in a diagram with a VPC, a key of a `[[group]]` entry. Only a `regional` service may have it | `codepipeline`, `codebuild`, `codedeploy` and `ecr` use `cicd` |
 
@@ -130,6 +130,7 @@ The rules are checked when archwire starts. The built-in rules are valid, so a u
 | `SERVICE_NO_SUBNET` | a VPC service that is not a gateway has no `subnet` |
 | `SERVICE_SUBNET_OUTSIDE_VPC` | a service outside the VPC has `subnet` |
 | `SERVICE_VPC_REASONS_OUTSIDE_VPC` | a service outside the VPC has `vpc_reasons` |
+| `SERVICE_NO_VPC_REASONS` | a VPC service that is not `derived_only` has no `vpc_reasons` |
 | `SERVICE_VPC_REASONS_NO_AZ` | a service's `vpc_reasons` has an empty `az` |
 | `SERVICE_DUPLICATE_ROLE` | two services have the same `derived_role` |
 | `SERVICE_UNKNOWN_GROUP` | a service's `group` is not the `key` of a `[[group]]` entry |

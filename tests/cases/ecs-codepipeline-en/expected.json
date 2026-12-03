@@ -1,0 +1,92 @@
+{
+  "versions": {
+    "archwire": "0.1.1",
+    "rules": "2026.12.06"
+  },
+  "derived": [
+    {
+      "target": "aws-cloud",
+      "added": true,
+      "kind": "default",
+      "rule": "resources-inside-aws-cloud-frame",
+      "reason": "AWS resources are drawn inside the AWS Cloud frame.",
+      "source": null
+    },
+    {
+      "target": "region",
+      "added": true,
+      "kind": "default",
+      "rule": "resources-inside-region-frame",
+      "reason": "AWS resources that belong to a Region are drawn inside that Region's frame.",
+      "source": null
+    },
+    {
+      "target": "region",
+      "added": true,
+      "kind": "default",
+      "rule": "default-region",
+      "reason": "No Region was given, so ap-northeast-1 (Tokyo) is used.",
+      "source": null
+    },
+    {
+      "target": "vpc",
+      "added": true,
+      "kind": "constraint",
+      "rule": "ecs-tasks-in-subnet",
+      "reason": "When Amazon ECS uses EC2 instances, it launches them in the subnet specified when the cluster is created, and the tasks run in that subnet; for Fargate, the subnet is specified when a task is run or a service is created. So a VPC is drawn.",
+      "source": "https://docs.aws.amazon.com/AmazonECS/latest/developerguide/ecs-configuration.html"
+    },
+    {
+      "target": "az",
+      "added": true,
+      "kind": "constraint",
+      "rule": "subnet-in-one-az",
+      "reason": "Each subnet must reside entirely within one Availability Zone and cannot span zones, so each subnet is drawn inside the frame of its Availability Zone.",
+      "source": "https://docs.aws.amazon.com/vpc/latest/userguide/configure-subnets.html"
+    },
+    {
+      "target": "az",
+      "added": true,
+      "kind": "default",
+      "rule": "default-two-azs-for-tasks",
+      "reason": "No number of Availability Zones was given, so two are used.",
+      "source": null
+    },
+    {
+      "target": "subnet",
+      "added": true,
+      "kind": "default",
+      "rule": "private-subnet-per-az",
+      "reason": "archwire gives each Availability Zone one private subnet; no part here is placed in a public subnet.",
+      "source": null
+    },
+    {
+      "target": "group-cicd",
+      "added": true,
+      "kind": "default",
+      "rule": "cicd-parts-in-one-frame",
+      "reason": "In a diagram with a VPC, the parts of a CI/CD pipeline, and a part that only feeds them, are drawn together in one frame beside the VPC, apart from the parts they deploy to.",
+      "source": null
+    },
+    {
+      "target": "codepipeline",
+      "added": false,
+      "kind": "default",
+      "rule": "regional-service-outside-vpc",
+      "reason": "Regional services that are not placed in a VPC subnet are drawn inside the Region frame and outside the VPC frame.",
+      "source": null
+    },
+    {
+      "target": "ecs",
+      "added": false,
+      "kind": "default",
+      "rule": "compute-in-private",
+      "reason": "No subnet was given, so ECS is placed in private subnets; traffic reaches it through the load balancer.",
+      "source": null
+    }
+  ],
+  "holes": [],
+  "errors": [],
+  "warnings": [],
+  "notes": []
+}

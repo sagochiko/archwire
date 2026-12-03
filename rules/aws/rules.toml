@@ -1,4 +1,4 @@
-version = "2026.12.05"
+version = "2026.12.06"
 
 # kind = "constraint": states an AWS constraint; `source` (AWS documentation URL) is required.
 # kind = "default": a choice archwire makes when the definition is silent; `source` is optional.
@@ -230,6 +230,19 @@ reason_ja = "サブネットの指定が無いので、EC2 のインスタンス
 
 [[rule]]
 id = "default-two-azs-for-instances"
+kind = "default"
+reason_en = "No number of Availability Zones was given, so two are used."
+reason_ja = "AZ の数の指定が無いので、2つにする。"
+
+[[rule]]
+id = "ecs-tasks-in-subnet"
+kind = "constraint"
+source = "https://docs.aws.amazon.com/AmazonECS/latest/developerguide/ecs-configuration.html"
+reason_en = "When Amazon ECS uses EC2 instances, it launches them in the subnet specified when the cluster is created, and the tasks run in that subnet; for Fargate, the subnet is specified when a task is run or a service is created. So a VPC is drawn."
+reason_ja = "Amazon ECS で EC2 インスタンスを使うときは、クラスターを作るときに指定したサブネットにインスタンスが起動され、タスクはそのサブネットで動く。Fargate では、タスクを実行するときかサービスを作るときにサブネットを指定する。そのため、VPC を描く。"
+
+[[rule]]
+id = "default-two-azs-for-tasks"
 kind = "default"
 reason_en = "No number of Availability Zones was given, so two are used."
 reason_ja = "AZ の数の指定が無いので、2つにする。"

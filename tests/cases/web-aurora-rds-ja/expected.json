@@ -1,7 +1,7 @@
 {
   "versions": {
     "archwire": "0.1.1",
-    "rules": "2026.12.05"
+    "rules": "2026.12.06"
   },
   "derived": [
     {
@@ -51,6 +51,14 @@
       "rule": "ec2-instance-in-subnet",
       "reason": "Amazon EC2 のインスタンスはサブネットに起動され、そのサブネットに関連付けられたアベイラビリティゾーンで動くので、VPC を描く。",
       "source": "https://aws.amazon.com/vpc/faqs/"
+    },
+    {
+      "target": "vpc",
+      "added": true,
+      "kind": "constraint",
+      "rule": "ecs-tasks-in-subnet",
+      "reason": "Amazon ECS で EC2 インスタンスを使うときは、クラスターを作るときに指定したサブネットにインスタンスが起動され、タスクはそのサブネットで動く。Fargate では、タスクを実行するときかサービスを作るときにサブネットを指定する。そのため、VPC を描く。",
+      "source": "https://docs.aws.amazon.com/AmazonECS/latest/developerguide/ecs-configuration.html"
     },
     {
       "target": "vpc",

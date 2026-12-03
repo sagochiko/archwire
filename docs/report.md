@@ -65,7 +65,7 @@ The reasons are not only in the report. Every element with a reason carries it i
 
 ## Reasons of the VPC and its zones
 
-The VPC frame and the zone frames carry the reasons of every part in the VPC whose service names them in the rules data: today the load balancer, EC2, EKS, Aurora and RDS. The order the parts are written in does not change them. The constraints come first and the defaults after them, each rule once, and within each the services come in the order of their names (`alb`, `aurora`, `ec2`, `eks`, `rds`). For `ec2 -> aurora` the VPC gets `aurora-cluster-in-vpc` and `ec2-instance-in-subnet`, and each zone `aurora-subnet-group-two-azs`, `subnet-in-one-az` and `default-two-azs-for-database`.
+The VPC frame and the zone frames carry the reasons of every part in the VPC whose service names them in the rules data: today the load balancer, ECS, EC2, EKS, Aurora and RDS. The order the parts are written in does not change them. The constraints come first and the defaults after them, each rule once, and within each the services come in the order of their names (`alb`, `aurora`, `ec2`, `ecs`, `eks`, `rds`). For `ec2 -> aurora` the VPC gets `aurora-cluster-in-vpc` and `ec2-instance-in-subnet`, and each zone `aurora-subnet-group-two-azs`, `subnet-in-one-az` and `default-two-azs-for-database`.
 
 The number of zones is one choice, so it gets one default, that of the first of those services: `default-two-azs` when there is a load balancer, which says that two is the fewest it accepts. The default is given only when the definition does not write `set.azs`. It is given even when a constraint already asks for at least two zones: the constraint rules out one zone, not three, so drawing two is still archwire's choice.
 
