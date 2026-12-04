@@ -368,10 +368,6 @@ ja = "ベクトルの保存と検索"
 en = "Embed and generate"
 ja = "埋め込みと生成"
 
-[search]
-en = "Search"
-ja = "検索"
-
 [group_cicd]
 en = "CI/CD pipeline"
 ja = "CI/CD パイプライン"

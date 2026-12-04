@@ -1022,16 +1022,22 @@ label = "retrieve"
 from = "lambda"
 to = "opensearch"
 rel = "main"
-label = "search"
+label = "read_write"
 
 [[link]]
 from = "ecs"
 to = "opensearch"
 rel = "main"
-label = "search"
+label = "read_write"
+
+[[link]]
+from = "ec2"
+to = "opensearch"
+rel = "main"
+label = "read_write"
 
 [[link]]
 from = "eks"
 to = "opensearch"
 rel = "main"
-label = "search"
+label = "read_write"

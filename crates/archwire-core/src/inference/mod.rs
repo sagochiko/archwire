@@ -1947,9 +1947,10 @@ mod tests {
             ("bedrockkb", "opensearch", m, "store_search_vectors", "flows:\n  - s3 -> bedrockkb -> opensearch\n", "bedrockkb", "opensearch"),
             ("bedrockkb", "bedrock", m, "embed_generate", "flows:\n  - s3 -> bedrockkb -> bedrock\n", "bedrockkb", "bedrock"),
             ("lambda", "bedrockkb", m, "retrieve", "flows:\n  - user -> apigateway(http) -> lambda -> bedrockkb\n", "lambda", "bedrockkb"),
-            ("lambda", "opensearch", m, "search", "flows:\n  - user -> apigateway(http) -> lambda -> opensearch\n", "lambda", "opensearch"),
-            ("ecs", "opensearch", m, "search", "flows:\n  - user -> alb -> ecs -> opensearch\nchoose:\n  route.ecs.opensearch: nat\n", "ecs-1a", "opensearch"),
-            ("eks", "opensearch", m, "search", "flows:\n  - user -> alb -> eks -> opensearch\nchoose:\n  route.eks.opensearch: endpoint\n", "eks-1a", "opensearch"),
+            ("lambda", "opensearch", m, "read_write", "flows:\n  - user -> apigateway(http) -> lambda -> opensearch\n", "lambda", "opensearch"),
+            ("ecs", "opensearch", m, "read_write", "flows:\n  - user -> alb -> ecs -> opensearch\nchoose:\n  route.ecs.opensearch: nat\n", "ecs-1a", "opensearch"),
+            ("ec2", "opensearch", m, "read_write", "flows:\n  - ec2 -> opensearch(serverless)\nchoose:\n  route.ec2.opensearch: endpoint\n", "ec2-1a", "opensearch"),
+            ("eks", "opensearch", m, "read_write", "flows:\n  - user -> alb -> eks -> opensearch\nchoose:\n  route.eks.opensearch: nat\n", "eks-1a", "opensearch"),
         ];
         for p in pairs {
             pair_is_drawn(&r, p);
@@ -1962,7 +1963,6 @@ mod tests {
         assert_eq!(text("ingest"), ("Ingest".into(), "取り込み".into()));
         assert_eq!(text("store_search_vectors"), ("Store and search vectors".into(), "ベクトルの保存と検索".into()));
         assert_eq!(text("embed_generate"), ("Embed and generate".into(), "埋め込みと生成".into()));
-        assert_eq!(text("search"), ("Search".into(), "検索".into()));
         for (base, from, to) in [
             ("flows:\n  - ec2 -> bedrock\n", "ec2", "bedrock"),
             ("flows:\n  - user -> alb -> ecs -> aurora\n  - ecs -> bedrock\n", "ecs", "bedrock"),
@@ -1972,6 +1972,8 @@ mod tests {
             ("flows:\n  - user -> apigateway(http) -> lambda -> aurora\n  - lambda -> bedrockkb\n", "lambda", "bedrockkb"),
             ("flows:\n  - user -> apigateway(http) -> lambda -> aurora\n  - lambda -> opensearch\n", "lambda", "opensearch"),
             ("flows:\n  - user -> alb -> ecs -> aurora\n  - ecs -> opensearch\n", "ecs", "opensearch"),
+            ("flows:\n  - ec2 -> aurora\n  - ec2 -> opensearch\n", "ec2", "opensearch"),
+            ("flows:\n  - ec2 -> aurora\n  - ec2 -> opensearch(serverless)\n", "ec2", "opensearch"),
             ("flows:\n  - user -> alb -> eks -> aurora\n  - eks -> opensearch\n", "eks", "opensearch"),
         ] {
             let (_, d) = passes(base);
@@ -2029,7 +2031,6 @@ mod tests {
             ("apigateway -> bedrock", "apigateway", "bedrock", Main),
             ("apigateway -> bedrockagent", "apigateway", "bedrockagent", Main),
             ("cloudfront -> opensearch", "cloudfront", "opensearch", Main),
-            ("ec2 -> opensearch", "ec2", "opensearch", Main),
             ("ecs -> bedrockagent", "ecs", "bedrockagent", Main),
             ("ecs -> bedrockkb", "ecs", "bedrockkb", Main),
             ("firehose -> opensearch", "firehose", "opensearch", Main),
