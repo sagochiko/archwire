@@ -1229,7 +1229,7 @@ mod tests {
 
     // Fails if a definition of the sweep above stops, gives LAYOUT_FAILED, or comes out with a
     // note naming a line, counted by the line's id in the note so that Japanese notes count too.
-    // It compiles over 800 definitions with their lines and takes about a minute, so it runs only
+    // It checks 740 definitions with their lines and takes about a minute, so it runs only
     // when asked: `cargo test -p archwire-core bedrock_and_opensearch -- --ignored`.
     #[test]
     #[ignore]
