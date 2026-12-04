@@ -1158,6 +1158,106 @@ mod tests {
         }
     }
 
+    /// The definitions `bedrock_and_opensearch_beside_other_parts_are_drawn_clear` compiles: each
+    /// of nine heads beside each of eight shapes, with two and three zones, both directions and
+    /// both languages; a definition without a VPC takes no number of zones and is made once.
+    /// `{c}` in a shape is the head's compute part. A definition whose lines leave
+    /// routes to choose is compiled twice, every route answered `endpoint`, then every route
+    /// answered `nat`; a route to `opensearch` written without a kind, a public domain, is answered
+    /// `nat` both times, so where that is the only route the definition is made once.
+    fn bedrock_sweep_definitions() -> Vec<String> {
+        let heads: [(&str, &str); 9] = [
+            ("user -> alb -> ecs -> aurora", "ecs"),
+            ("user -> cloudfront -> alb -> ec2 -> rds", "ec2"),
+            ("user -> alb -> ec2 -> aurora", "ec2"),
+            ("ec2 -> aurora", "ec2"),
+            ("user -> alb -> eks -> aurora", "eks"),
+            ("user -> alb -> ecs(fargate) -> rds", "ecs"),
+            ("user -> alb.a -> ecs.a -> aurora\n  - user -> alb.b -> ecs.b", "ecs.a"),
+            ("user -> apigateway(http) -> lambda -> aurora", "lambda"),
+            ("user -> apigateway(http) -> lambda -> dynamodb", "lambda"),
+        ];
+        let shapes: [&str; 8] = [
+            "  - {c} -> bedrock\n",
+            "  - {c} -> opensearch\n",
+            "  - {c} -> opensearch(serverless)\n",
+            "  - eventbridge -> lambda.r -> bedrockkb -> opensearch(serverless)\n  - s3.docs -> bedrockkb -> bedrock\n",
+            "  - eventbridge -> lambda.ag -> bedrockagent -> lambda.act -> dynamodb\n  - bedrockagent -> bedrockkb -> opensearch(serverless)\n  - s3.docs -> bedrockkb -> bedrock\n  - bedrockagent -> bedrock\n",
+            "  - eventbridge -> lambda.ag -> bedrockagent -> lambda.act -> aurora\n  - bedrockagent -> bedrockkb -> opensearch(serverless)\n  - s3.docs -> bedrockkb -> bedrock\n  - bedrockagent -> bedrock\n",
+            "  - s3.docs -> bedrockkb -> opensearch\n",
+            "  - {c} -> bedrock\n  - {c} -> opensearch\n  - eventbridge -> lambda.ag -> bedrockagent -> bedrock\n",
+        ];
+        let mut out = Vec::new();
+        for (head, c) in heads {
+            for shape in shapes {
+                let public = shape.contains("opensearch\n");
+                for azs in [2, 3] {
+                    for direction in ["down", "right"] {
+                        for lang in ["en", "ja"] {
+                            let flows = format!("flows:\n  - {head}\n{}", shape.replace("{c}", c));
+                            let mut base = format!("{flows}set:\n  azs: {azs}\n  direction: {direction}\n  lang: {lang}\n");
+                            let probe = compile(&base);
+                            if probe.diagnostics.errors.iter().any(|e| e.code == "UNKNOWN_SETTING" && e.got.as_deref() == Some("azs")) {
+                                // Without a VPC there are no zones to count: one definition, not two.
+                                if azs == 3 {
+                                    continue;
+                                }
+                                base = format!("{flows}set:\n  direction: {direction}\n  lang: {lang}\n");
+                            }
+                            let holes: Vec<String> = compile(&base).diagnostics.holes.iter().map(|h| h.hole.clone()).collect();
+                            if holes.is_empty() {
+                                out.push(base);
+                                continue;
+                            }
+                            for answer in ["endpoint", "nat"] {
+                                let mut src = format!("{base}choose:\n");
+                                for h in &holes {
+                                    let a = if public && h.ends_with(".opensearch") { "nat" } else { answer };
+                                    src.push_str(&format!("  {h}: {a}\n"));
+                                }
+                                if !out.contains(&src) {
+                                    out.push(src);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    // Fails if a definition of the sweep above stops, gives LAYOUT_FAILED, or comes out with a
+    // note naming a line, counted by the line's id in the note so that Japanese notes count too.
+    // It compiles over 800 definitions with their lines and takes about a minute, so it runs only
+    // when asked: `cargo test -p archwire-core bedrock_and_opensearch -- --ignored`.
+    #[test]
+    #[ignore]
+    fn bedrock_and_opensearch_beside_other_parts_are_drawn_clear() {
+        let defs = bedrock_sweep_definitions();
+        let (mut stopped, mut layout_failed, mut noted) = (Vec::new(), 0usize, Vec::new());
+        for src in &defs {
+            let out = compile(src);
+            if out.diagnostics.errors.iter().any(|e| e.code == "LAYOUT_FAILED") {
+                layout_failed += 1;
+            }
+            if out.diagnostics.exit_code() != 0 {
+                stopped.push(format!("{src}{:?} {:?}", out.diagnostics.errors, out.diagnostics.holes));
+            } else if !unrouted(&out).is_empty() {
+                noted.push(format!("{src}{:?}", unrouted(&out)));
+            }
+        }
+        eprintln!(
+            "bedrock_and_opensearch_beside_other_parts_are_drawn_clear: {} definitions ({} with `ec2 -> opensearch`), {} stopped, {layout_failed} LAYOUT_FAILED, {} with a note naming a line",
+            defs.len(),
+            defs.iter().filter(|s| s.contains("ec2 -> opensearch")).count(),
+            stopped.len(),
+            noted.len()
+        );
+        assert!(stopped.is_empty(), "{} stopped:\n{}", stopped.len(), stopped.join("\n"));
+        assert!(noted.is_empty(), "{} with a note naming a line:\n{}", noted.len(), noted.join("\n"));
+    }
+
     // Fails if two load balancers whose services a pipeline deploys to, with a line from the
     // first service to Secrets Manager, come out with a note naming a line (issue #64). Secrets
     // Manager stands in the column right of the VPC, level with the services, and its wide name
