@@ -912,10 +912,13 @@ impl<'a> Grid<'a> {
     }
 
     /// For a line from part `i` to part `t` joined to the VPC's parts alone, when `i` also sends
-    /// to a part of a later rank that stands level with the line's end inside the VPC: its place
-    /// among `i`'s lines out, just after the last line to such a part, the lines to the parts
-    /// joined to the VPC alone in the reverse order of those parts. None when a group frame
-    /// sends into the VPC, as the column's parts then keep their places (see `lay_region`).
+    /// to a part of a later rank that stands level with the line's end inside the VPC and takes
+    /// main lines from `i`'s part alone (as `lay_region` keeps its row free): its key in
+    /// the order of `i`'s lines out, past the key of the last line to such a part (its index), by
+    /// one more for each part joined to the VPC alone that `i` sends to and that comes after `t`,
+    /// so these lines follow that line in the reverse order of their parts. Another line of `i`
+    /// whose index equals such a key takes its place among them by the index. None when a group
+    /// frame sends into the VPC, as the column's parts then keep their places (see `lay_region`).
     fn after_onward(&self, i: usize, t: usize) -> Option<i64> {
         let m = self.model;
         let target = |e: &crate::model::Edge| m.nodes.iter().position(|n| n.id == e.to);
@@ -923,7 +926,7 @@ impl<'a> Grid<'a> {
         if super::layered::group_sends_in(m, self.rules) {
             return None;
         }
-        let last = from_i().filter(|(_, e)| target(e).is_some_and(|u| super::layered::fed_from_inside(m, u))).map(|(k, _)| k).max()?;
+        let last = from_i().filter(|(_, e)| target(e).is_some_and(|u| super::layered::fed_from_inside(m, u) && super::layered::only_from(m, u, &m.nodes[i].id))).map(|(k, _)| k).max()?;
         let later = from_i().filter(|(_, e)| target(e).is_some_and(|u| u > t && super::layered::only_inside(m, u))).count();
         Some((last + 1 + later) as i64)
     }

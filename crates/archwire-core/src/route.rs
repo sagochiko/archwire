@@ -2863,4 +2863,31 @@ pub(crate) mod tests {
     }
 
 
+
+    // Fails if a queue that two parts inside the VPC send to, left to right, comes out with a note
+    // naming a line or with more crossing lines than before the column right of the VPC kept a
+    // row free for a line running straight to a queue (issue #73): the line from the other sender
+    // comes into the queue from above or below, so the column's parts stay where they stood, the
+    // topic level with its sender. The
+    // counts are those the drawing had then (2 and 8).
+    #[test]
+    fn a_queue_two_senders_send_to_keeps_the_column_where_it_stood() {
+        let cases = [
+            ("flows:\n  - ec2.a -> sqs -> lambda -> dynamodb\n  - ec2.b -> sqs\n  - ec2.b -> sns\n  - ec2.a -> secretsmanager\nset:\n  direction: right\nchoose:\n  route.[ec2.a].sqs: nat\n  route.[ec2.b].sqs: nat\n  route.[ec2.b].sns: nat\n  route.[ec2.a].secretsmanager: nat\n", 2, "ec2.b@1c"),
+            ("flows:\n  - user -> alb -> ecs.web -> sqs -> lambda -> dynamodb\n  - alb -> ecs.api -> sns\n  - ecs.web -> secretsmanager\n  - ecs.api -> sqs\nset:\n  direction: right\nchoose:\n  route.[ecs.web].sqs: nat\n  route.[ecs.api].sns: nat\n  route.[ecs.web].secretsmanager: nat\n  route.[ecs.api].sqs: nat\n", 8, "ecs.api@1c"),
+        ];
+        let rules = Rules::builtin();
+        for (src, most, sender) in cases {
+            let (model, diag) = crate::inference::infer(&crate::def::parse(src).unwrap(), &rules);
+            let model = model.unwrap_or_else(|| panic!("{src}\n{:?}", diag.errors));
+            let p = crate::arrange::arrange(&model, &rules, crate::model::Axis::Right).unwrap_or_else(|e| panic!("{src}\n{e:?}"));
+            let (wires, notes) = route_planned(&model, &p.layout, &rules, &p.lines);
+            let named: Vec<&String> = notes.iter().filter(|n| n.split_whitespace().any(|w| w.starts_with("edge-"))).collect();
+            assert!(named.is_empty(), "{src}\n{named:?}");
+            let n = crossings_of(&p.layout, &wires);
+            assert!(n <= most, "{n} crossings, {most} before\n{src}");
+            let y = |id: &str| p.layout.icons.iter().find(|i| i.id == id).unwrap_or_else(|| panic!("{id}")).rect.y;
+            assert_eq!(y("sns"), y(sender), "the topic left its sender's row\n{src}");
+        }
+    }
 }

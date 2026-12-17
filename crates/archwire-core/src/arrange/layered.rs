@@ -636,6 +636,13 @@ pub(super) fn group_sends_in(model: &Model, rules: &Rules) -> bool {
     })
 }
 
+/// Whether every main line into part `t` comes from a copy of the part the node `from` stands for.
+pub(super) fn only_from(model: &Model, t: usize, from: &str) -> bool {
+    let part = |id: &str| model.nodes.iter().find(|n| n.id == id).map(|n| n.part.as_str());
+    let sender = part(from);
+    model.edges.iter().filter(|e| e.rel == Rel::Main && e.to == model.nodes[t].id).all(|e| part(&e.from) == sender)
+}
+
 /// A Region part outside the VPC, not one only the VPC's parts are joined to, that takes main
 /// lines and takes them all from parts inside the VPC: running right, it stands level with their
 /// ends inside the VPC.
@@ -1033,10 +1040,12 @@ fn lay_region(model: &Model, rules: &Rules, axis: Axis, piece: Option<&Piece>) -
         // stands level with their ends there. A line that leaves the VPC's side level with such
         // a part runs straight along the part's row across this column; a part of the column in
         // that row would stand in its way, and the line would run round it and over its name and
-        // the labels of its lines. So such a row is kept free; but not when a group frame sends
-        // into the VPC: running right the frame stands below the VPC, its lines come up the gap
-        // beside the column into the VPC's right side, and the lines to the column's parts
-        // lowered past the row would run down across them.
+        // the labels of its lines. So such a row is kept free, when the part takes its main lines
+        // from that one sender alone: a line from another sender comes into it from above or
+        // below, across the lines to the column's parts lowered past the row. Not either when a
+        // group frame sends into the VPC: running right the frame stands below the VPC, its lines
+        // come up the gap beside the column into the VPC's right side, and the lines to the
+        // column's parts lowered past the row would run down across them.
         let index = |id: &str| model.nodes.iter().position(|n| n.id == id);
         let group_in = group_sends_in(model, rules);
         let through: Vec<i32> = match axis {
@@ -1046,11 +1055,12 @@ fn lay_region(model: &Model, rules: &Rules, axis: Axis, piece: Option<&Piece>) -
                 .iter()
                 .filter(|c| c.through.inner_is_start && model.edges[c.edge].rel == Rel::Main)
                 .filter_map(|c| {
-                    let to = &model.edges[c.edge].to;
-                    let t = index(to)?;
-                    let ic = icons.iter().find(|ic| &ic.id == to)?;
+                    let e = &model.edges[c.edge];
+                    let t = index(&e.to)?;
+                    let ic = icons.iter().find(|ic| ic.id == e.to)?;
                     let gate = c.through.gate.1 + oy;
-                    (fed_from_inside(model, t) && ic.rect.x > x && ic.rect.y <= gate && gate <= ic.rect.y + ICON).then_some(ic.rect.y)
+                    let straight = ic.rect.y < gate && gate < ic.rect.y + ICON;
+                    (fed_from_inside(model, t) && only_from(model, t, &e.from) && ic.rect.x > x && straight).then_some(ic.rect.y)
                 })
                 .collect(),
             _ => Vec::new(),
