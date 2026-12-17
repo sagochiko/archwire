@@ -911,6 +911,24 @@ impl<'a> Grid<'a> {
         }
     }
 
+    /// Whether part `i` sends a main line to a part of a later rank outside the VPC, one not
+    /// joined to the VPC's parts alone, whose main lines all come from inside the VPC: that part
+    /// stands level with the line's end inside the VPC.
+    fn sends_on(&self, i: usize) -> bool {
+        let m = self.model;
+        let index = |id: &str| m.nodes.iter().position(|n| n.id == id);
+        let inside = |j: usize| matches!(m.nodes[j].area, Area::VpcEdge | Area::Subnet(_));
+        m.edges.iter().any(|e| {
+            e.rel == Rel::Main
+                && e.from == m.nodes[i].id
+                && index(&e.to).is_some_and(|t| {
+                    m.nodes[t].area == Area::Region
+                        && !super::layered::only_inside(m, t)
+                        && m.edges.iter().filter(|o| o.rel == Rel::Main && o.to == e.to).all(|o| index(&o.from).is_some_and(inside))
+                })
+        })
+    }
+
     /// The order of a line's end along a side: by where the line goes next.
     fn key(&self, a: &Across, r: &Run, at_exit: bool) -> i64 {
         let (me, other, side) = if at_exit { (r.from, r.to, r.exit) } else { (r.to, r.from, r.entry) };
@@ -921,6 +939,15 @@ impl<'a> Grid<'a> {
             (Kind::OutTrack | Kind::OutFan, _) => 1_000_000,
             (Kind::NatIn, _) if at_exit => -1_000_000,
             (Kind::NatOut, _) if !at_exit => -((self.cx(a, r.from) - self.cx(a, r.to)).abs() as i64),
+            // Running right, a part joined to the VPC alone stands in the column right of it, and
+            // a lower one in the column is reached past the column's right side. When the sender
+            // also sends to a part of a later rank, that line runs along the sender's row and the
+            // column's parts all stand below it: the lines to them leave after the sender's other
+            // lines out, the line to the lowest part first, so each turns down outside the ones
+            // below it and none crosses another.
+            (Kind::Out, _) if self.axis == Axis::Right && self.sends_on(r.from) && super::layered::only_inside(self.model, r.to) => {
+                2 * self.model.edges.len() as i64 - r.edge as i64
+            }
             (Kind::Out, _) => r.edge as i64,
             (Kind::InGate, _) => self.cx(a, me) as i64,
             (_, Side::Top | Side::Bottom) => other_x(),

@@ -1256,6 +1256,43 @@ mod tests {
         assert!(noted.is_empty(), "{} with a note naming a line:\n{}", noted.len(), noted.join("\n"));
     }
 
+    // Fails if a sender in a private subnet sending to a queue with a function behind it, to a
+    // topic and to a third part outside the VPC comes out with a note naming a line, left to right
+    // (issue #73). The topic and the third part are joined to the VPC's parts alone, so they stand
+    // in the column right of the VPC, the first level with the sender; the queue, ranked after the
+    // VPC for the function behind it, stood level with the sender too, past that column, and its
+    // line ran round the topic and over the topic's label. So with EC2 and ECS as the sender, two
+    // and three zones, both languages, both route answers and five third parts; ECS behind a load
+    // balancer, as it is not a starting point.
+    #[test]
+    fn a_sender_to_a_queue_a_topic_and_a_third_part_is_drawn_clear() {
+        for (head, sender) in [("", "ec2"), ("  - user -> alb -> ecs\n", "ecs")] {
+            for third in ["secretsmanager", "dynamodb", "cloudwatch", "opensearch", "opensearch(serverless)"] {
+                let last = if third == "dynamodb" { "s3" } else { "dynamodb" };
+                for azs in [2, 3] {
+                    for lang in ["en", "ja"] {
+                        let base = format!("flows:\n{head}  - {sender} -> sqs -> lambda -> {last}\n  - {sender} -> sns\n  - {sender} -> {third}\nset:\n  azs: {azs}\n  direction: right\n  lang: {lang}\n");
+                        let holes: Vec<String> = compile(&base).diagnostics.holes.iter().map(|h| h.hole.clone()).collect();
+                        // A public OpenSearch domain leaves no route to choose: it goes out through NAT.
+                        let answers: &[&str] = if holes.is_empty() { &[""] } else { &["nat", "endpoint"] };
+                        for answer in answers {
+                            let mut src = base.clone();
+                            if !holes.is_empty() {
+                                src.push_str("choose:\n");
+                                for h in &holes {
+                                    src.push_str(&format!("  {h}: {answer}\n"));
+                                }
+                            }
+                            let out = compile(&src);
+                            assert_eq!(out.diagnostics.exit_code(), 0, "{src}\n{:?}", out.diagnostics.errors);
+                            assert!(unrouted(&out).is_empty(), "{src}\n{:?}", unrouted(&out));
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     // Fails if two load balancers whose services a pipeline deploys to, with a line from the
     // first service to Secrets Manager, come out with a note naming a line (issue #64). Secrets
     // Manager stands in the column right of the VPC, level with the services, and its wide name

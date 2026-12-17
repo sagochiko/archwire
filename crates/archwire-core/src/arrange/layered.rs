@@ -1010,6 +1010,24 @@ fn lay_region(model: &Model, rules: &Rules, axis: Axis, piece: Option<&Piece>) -
         attached.sort_by_key(|&i| gate_y(i));
         let at_gates = attached_places(model, rules, &attached, &icons, x, oy, &gate_y);
         let order: Vec<usize> = attached.iter().copied().chain(lone.iter().copied().filter(|i| !attached.contains(i))).collect();
+        // Running right, a part of a later rank whose main lines all come from inside the VPC
+        // stands level with their ends there, so such a line runs along the part's row across
+        // this column; a part of the column in that row would stand in its way, and the line
+        // would run round it and over its name and the labels of its lines.
+        let index = |id: &str| model.nodes.iter().position(|n| n.id == id);
+        let fed_from_inside = |t: usize| {
+            let mut into = model.edges.iter().filter(|e| e.rel == Rel::Main && e.to == model.nodes[t].id).peekable();
+            into.peek().is_some() && into.all(|e| index(&e.from).is_some_and(|j| inside(model, j)))
+        };
+        let through: Vec<i32> = match (axis, f.block) {
+            (Axis::Right, Some((kv, _, _))) => (0..f.parts.len())
+                .filter(|&k| k != kv && fed_from_inside(f.parts[k]))
+                .filter_map(|k| icons.iter().find(|ic| ic.id == model.nodes[f.parts[k]].id))
+                .filter(|ic| ic.rect.x > x)
+                .map(|ic| ic.rect.y)
+                .collect(),
+            _ => Vec::new(),
+        };
         for &i in &order {
             let joined: Vec<usize> = partners_all(model, i).into_iter().filter(|&j| inside(model, j)).collect();
             let sender = joined.iter().copied().find(|&j| matches!(model.nodes[j].area, Area::Subnet(crate::model::Tier::Private))).or(joined.first().copied());
@@ -1021,7 +1039,8 @@ fn lay_region(model: &Model, rules: &Rules, axis: Axis, piece: Option<&Piece>) -
             // Lower each time the place is taken: past a part of its column a row's step apart,
             // else a row lower.
             loop {
-                if let Some(o) = icons.iter().find(|o| rows_too_close(o, &ic)) {
+                let lines_in_row = through.iter().map(|&ty| icon_of(model, rules, i, icon_at(x, ty), Some(REGION_FRAME.into())));
+                if let Some(o) = icons.iter().cloned().chain(lines_in_row).find(|o| rows_too_close(o, &ic)) {
                     y = o.rect.y + ROW_STEP;
                 } else if icons.iter().any(|o| boxes_meet(o, &ic)) {
                     y += ROW_STEP;

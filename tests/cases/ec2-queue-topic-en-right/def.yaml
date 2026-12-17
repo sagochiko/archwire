@@ -1,0 +1,11 @@
+flows:
+  - ec2 -> sqs -> lambda -> dynamodb
+  - ec2 -> sns
+  - ec2 -> secretsmanager
+set:
+  azs: 2
+  direction: right
+choose:
+  route.ec2.sqs: nat
+  route.ec2.sns: nat
+  route.ec2.secretsmanager: nat
