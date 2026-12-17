@@ -477,7 +477,13 @@ impl Rules {
             }
             check_routes(&s.key, s.routes.as_ref(), s.route_rule.as_ref(), &rule_map, &mut problems);
             for (kind, o) in &s.options {
-                check_routes(&format!("{}({kind})", s.key), o.routes.as_ref(), o.route_rule.as_ref(), &rule_map, &mut problems);
+                let at = format!("{}({kind})", s.key);
+                check_routes(&at, o.routes.as_ref(), o.route_rule.as_ref(), &rule_map, &mut problems);
+                // Routes are looked up by the kind the definition writes, not by one answered in
+                // `choose`, so a service whose kind is a hole cannot narrow them per kind.
+                if s.kind_hole && (o.routes.is_some() || o.route_rule.is_some()) {
+                    problems.push(problem("SERVICE_ROUTES_ON_KIND_HOLE", &at, "a kind of a service with `kind_hole` cannot have `routes` or `route_rule`".into()));
+                }
             }
             if let Some(g) = &s.group {
                 if !groups.iter().any(|x| &x.key == g) {
@@ -1061,6 +1067,8 @@ mod tests {
         let serverless = "label = \"Amazon OpenSearch Serverless\"\nroutes = [\"endpoint\", \"nat\"]\n";
         assert!(services.contains(public) && services.contains(serverless));
         let kind = "label = \"Amazon OpenSearch Serverless\"\n";
+        let rest = "label = \"Amazon API Gateway\\nREST API\"\n";
+        assert!(services.contains(rest));
         let cases = [
             (public, "routes = [\"nat\", \"endpoint\"]\nroute_rule = \"opensearch-public-domain-no-vpc-endpoint\"\n", "SERVICE_BAD_ROUTES", "opensearch"),
             (public, "routes = [\"nat\", \"nat\"]\nroute_rule = \"opensearch-public-domain-no-vpc-endpoint\"\n", "SERVICE_BAD_ROUTES", "opensearch"),
@@ -1071,6 +1079,8 @@ mod tests {
             (public, "routes = [\"nat\"]\nroute_rule = \"no-such-rule\"\n", "SERVICE_UNKNOWN_RULE", "opensearch"),
             (serverless, &format!("{kind}routes = [\"endpoint\"]\n"), "SERVICE_ROUTES_NO_RULE", "opensearch(serverless)"),
             (serverless, &format!("{kind}routes = [\"nat\", \"endpoint\"]\n"), "SERVICE_BAD_ROUTES", "opensearch(serverless)"),
+            // A kind answered in `choose` is not what the route is looked up by.
+            (rest, &format!("{rest}routes = [\"endpoint\", \"nat\"]\n"), "SERVICE_ROUTES_ON_KIND_HOLE", "apigateway(rest)"),
         ];
         for (from, to, code, at) in cases {
             let broken = services.replacen(from, to, 1);

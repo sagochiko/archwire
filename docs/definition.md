@@ -588,7 +588,7 @@ choose:
 
 `choose` answers holes. There are two kinds of hole: the route of a main flow out of the VPC's private subnets, described here, and [the kind of API Gateway](#the-kind-of-api-gateway).
 
-A main flow from a part in the VPC's private subnets (ECS, EC2, Aurora, or a function attached to the VPC) to a Regional service outside the VPC can leave the VPC through a VPC endpoint or through a NAT gateway, and archwire does not pick. Save this as `route.yaml`:
+A main flow from a part in the VPC's private subnets (ECS, EC2, Aurora, or a function attached to the VPC) to a Regional service outside the VPC can leave the VPC through a VPC endpoint or through a NAT gateway, and archwire does not pick. The one exception is a public OpenSearch Service domain, `opensearch` written without a kind: it cannot be reached through a VPC endpoint, so the line goes through a NAT gateway and leaves no hole (see the Amazon Bedrock paragraph under [Which connections are accepted](#which-connections-are-accepted)). Save this as `route.yaml`:
 
 <!-- archwire-test: compile exit=2 file=route.yaml holes=route.ecs.s3 -->
 ```yaml
