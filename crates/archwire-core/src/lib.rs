@@ -1311,11 +1311,18 @@ mod tests {
             ("ecs", "codepipeline -> codebuild -> ecr\n  - codepipeline -> ecs"),
             ("eks", "codepipeline -> eks"),
             ("eks", "codepipeline -> codebuild -> ecr\n  - codepipeline -> eks"),
+            // ECR stands in the CI/CD frame below the VPC also with no pipeline at all.
+            ("ecs", ""),
+            ("eks", ""),
         ] {
             for secrets in [false, true] {
                 for (azs, lang) in [(2, "en"), (3, "ja")] {
                     for answer in ["nat", "endpoint"] {
-                        let mut src = format!("flows:\n  - user -> alb -> {sender}\n  - {deploy}\n  - {sender} -> ecr\n");
+                        let mut src = format!("flows:\n  - user -> alb -> {sender}\n");
+                        if !deploy.is_empty() {
+                            src.push_str(&format!("  - {deploy}\n"));
+                        }
+                        src.push_str(&format!("  - {sender} -> ecr\n"));
                         if secrets {
                             src.push_str(&format!("  - {sender} -> secretsmanager\n"));
                         }
