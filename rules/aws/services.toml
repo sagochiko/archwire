@@ -17,6 +17,11 @@
 # least one rule, so the zones keep a reason when their number is given in the definition. Every
 # VPC service a definition can write has them, so the VPC is never drawn without a reason.
 # `nat_rule` names the rule a part gets when its traffic leaves the VPC through a NAT gateway.
+# `routes` names the routes a main flow from a private subnet to a part of the service may take,
+# some of `endpoint` and `nat` in that order; without it both. A kind may give its own `routes`.
+# One route is taken without a hole; routes that leave one out need `route_rule`, the rule that
+# says why, which an answer naming the route left out stops with and the part gets when its one
+# route is taken.
 
 [[service]]
 key = "user"
@@ -516,10 +521,13 @@ icon = "service"
 shape = "elasticsearch_service"
 color = "#8C4FFF"
 label = "Amazon OpenSearch Service"
+routes = ["nat"]
+route_rule = "opensearch-public-domain-no-vpc-endpoint"
 
 [service.options.serverless]
 shape = "elasticsearch_service"
 label = "Amazon OpenSearch Serverless"
+routes = ["endpoint", "nat"]
 
 # Parts of services with the same `group` are drawn in one frame inside the Region when the
 # diagram has a VPC, with a part that only feeds them. `label` is a key of labels.toml, `rule`

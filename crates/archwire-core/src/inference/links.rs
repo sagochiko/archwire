@@ -1,7 +1,7 @@
 //! The checks on what a definition writes: its names, its connections, whether every main flow
 //! is reached from an origin, the limits of a connection, and the answers given to its holes.
 
-use super::{area_of, problem, strings, ROUTE_CHOICES};
+use super::{area_of, problem, Route};
 use crate::def::{Definition, Link, Ref, Rel};
 use crate::diag::Problem;
 use crate::ids::{kind_hole, route_hole};
@@ -395,26 +395,27 @@ pub(super) fn kind_holes<'a>(rules: &Rules, parts: &[&'a Ref]) -> Vec<(String, &
 }
 
 /// A main flow from a part in a private subnet to a Regional part outside the VPC, where each
-/// part belongs as `area` decides from all the accepted connections: its route is a hole, in the
-/// order the lines are written, with the line it is on.
-pub(super) fn route_holes<'a>(def: &'a Definition, rules: &Rules, accepted: &[(&Link, &LinkRule)]) -> Vec<(String, &'a Link)> {
+/// part belongs as `area` decides from all the accepted connections, has a route, in the order
+/// the lines are written, with the line it is on and the routes its target's service and kind
+/// allow. It is a hole unless only one route is allowed.
+pub(super) fn route_holes<'a>(def: &'a Definition, rules: &Rules, accepted: &[(&Link, &LinkRule)]) -> Vec<Route<'a>> {
     let private = |r: &Ref| area(rules, accepted, r) == Some(Area::Subnet(Tier::Private));
     let regional = |r: &Ref| area(rules, accepted, r) == Some(Area::Region);
     def.links
         .iter()
         .filter(|l| l.rel == Rel::Main && private(&l.from) && regional(&l.to))
-        .map(|l| (route_hole(&l.from.name, &l.to.name), l))
+        .map(|l| {
+            let service = rules.service(&l.to.service).expect("accepted lines have known services");
+            let (choices, rule) = service.routes(l.to.option.as_deref());
+            Route { id: route_hole(&l.from.name, &l.to.name), link: l, choices, rule: rule.map(str::to_string) }
+        })
         .collect()
 }
 
-/// Every answer in `choose` names a hole, and is one of its choices.
-pub(super) fn check_choices(
-    def: &Definition,
-    rules: &Rules,
-    kinds: &[(String, &Ref)],
-    routes: &[(String, &Link)],
-    errors: &mut Vec<Problem>,
-) {
+/// Every answer in `choose` names a hole, and is one of its choices. A route with only one
+/// choice is not a hole, but an answer naming that choice is accepted; any other answer is
+/// refused with the rule that says why it is left out.
+pub(super) fn check_choices(def: &Definition, rules: &Rules, kinds: &[(String, &Ref)], routes: &[Route], errors: &mut Vec<Problem>) {
     for (key, value) in &def.choose {
         let at = format!("choose.{key}");
         if let Some((_, r)) = kinds.iter().find(|(id, _)| id == key) {
@@ -423,13 +424,19 @@ pub(super) fn check_choices(
                 let allowed = options.keys().cloned().collect();
                 errors.push(problem("BAD_CHOICE", &at, value, allowed, format!("`{value}` is not a choice for `{key}`")));
             }
-        } else if routes.iter().any(|(id, _)| id == key) {
-            if !ROUTE_CHOICES.contains(&value.as_str()) {
-                let allowed = strings(&ROUTE_CHOICES);
-                errors.push(problem("BAD_CHOICE", &at, value, allowed, format!("`{value}` is not a choice for `{key}`")));
+        } else if let Some(route) = routes.iter().find(|r| &r.id == key) {
+            if !route.choices.contains(value) {
+                let mut message = format!("`{value}` is not a choice for `{key}`");
+                if let Some(rule) = &route.rule {
+                    message.push_str(&format!(": {}", rules.rule(rule).reason_en));
+                }
+                let mut p = problem("BAD_CHOICE", &at, value, route.choices.clone(), message);
+                p.rule = route.rule.clone();
+                errors.push(p);
             }
         } else {
-            let allowed = kinds.iter().map(|(id, _)| id.clone()).chain(routes.iter().map(|(id, _)| id.clone())).collect();
+            let holes = routes.iter().filter(|r| r.only().is_none()).map(|r| r.id.clone());
+            let allowed = kinds.iter().map(|(id, _)| id.clone()).chain(holes).collect();
             errors.push(problem("UNKNOWN_HOLE", &at, key, allowed, format!("there is no hole `{key}`")));
         }
     }

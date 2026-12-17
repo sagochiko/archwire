@@ -1,6 +1,6 @@
 flows:
   - user -> cloudfront -> alb -> ecs(fargate) -> aurora
   - ecs -> bedrock
-  - ecs -> opensearch
+  - ecs -> opensearch(serverless)
 set:
   lang: ja

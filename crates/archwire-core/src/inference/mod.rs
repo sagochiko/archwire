@@ -56,7 +56,6 @@ const REGIONS: [&str; 1] = ["ap-northeast-1"];
 const LANGS: [&str; 2] = ["en", "ja"];
 const DIRECTIONS: [&str; 2] = ["down", "right"];
 const NAT_MODES: [&str; 2] = ["per-az", "single"];
-const ROUTE_CHOICES: [&str; 2] = ["endpoint", "nat"];
 
 /// Every setting a definition may write, in key order, with the values the checks below accept
 /// and whether only a definition with a VPC may write it.
@@ -101,8 +100,34 @@ struct Checked<'a> {
     accepted: Vec<(&'a Link, &'a LinkRule)>,
     /// Kind holes, answered or not, in the order the parts are drawn in.
     kinds: Vec<(String, &'a Ref)>,
-    /// Route holes, answered or not, with the line each is on, in the order written.
-    routes: Vec<(String, &'a Link)>,
+    /// Routes of the lines from a private subnet out of the VPC, in the order written.
+    routes: Vec<Route<'a>>,
+}
+
+/// The route of a main flow from a part in a private subnet to a Regional part outside the VPC.
+struct Route<'a> {
+    /// `route.<from>.<to>`, the key an answer is given under.
+    id: String,
+    link: &'a Link,
+    /// The routes the target's service and kind allow, in the order of `ROUTE_CHOICES`.
+    choices: Vec<String>,
+    /// The rule that says why a route is left out of `choices`.
+    rule: Option<String>,
+}
+
+impl Route<'_> {
+    /// The one route the target allows: then the route is not a hole, and is taken without an answer.
+    fn only(&self) -> Option<&str> {
+        match self.choices.as_slice() {
+            [one] => Some(one),
+            _ => None,
+        }
+    }
+
+    /// The route taken: the answer given in `choose`, else the only route allowed.
+    fn taken<'d>(&'d self, def: &'d Definition) -> Option<&'d str> {
+        def.choose.get(&self.id).map(String::as_str).or(self.only())
+    }
 }
 
 fn problem(code: &str, at: &str, got: &str, allowed: Vec<String>, message: String) -> Problem {
@@ -1725,9 +1750,11 @@ mod tests {
             };
             let line = format!("{} {op} {}", l.from, l.to);
             let regional = l.from == "eks" && l.rel == Main && r.service(&l.to).unwrap().scope == crate::rules::Scope::Regional;
-            for answer in if regional { vec!["endpoint", "nat"] } else { vec![""] } {
+            // A target that allows one route, such as a public OpenSearch domain, leaves no hole.
+            let routes = if regional { r.service(&l.to).unwrap().routes(None).0 } else { vec![String::new()] };
+            for answer in &routes {
                 let mut src = format!("{web}  - {line}\n");
-                if regional {
+                if regional && routes.len() > 1 {
                     let (_, d) = passes(&src);
                     assert_eq!(hole_ids(&d), [format!("route.eks.{}", l.to).as_str()], "{src}");
                     src.push_str(&format!("choose:\n  route.eks.{}: {answer}\n", l.to));
@@ -1963,29 +1990,62 @@ mod tests {
         assert_eq!(text("ingest"), ("Ingest".into(), "取り込み".into()));
         assert_eq!(text("store_search_vectors"), ("Store and search vectors".into(), "ベクトルの保存と検索".into()));
         assert_eq!(text("embed_generate"), ("Embed and generate".into(), "埋め込みと生成".into()));
-        for (base, from, to) in [
-            ("flows:\n  - ec2 -> bedrock\n", "ec2", "bedrock"),
-            ("flows:\n  - user -> alb -> ecs -> aurora\n  - ecs -> bedrock\n", "ecs", "bedrock"),
-            ("flows:\n  - user -> alb -> eks(fargate) -> aurora\n  - eks -> bedrock\n", "eks", "bedrock"),
-            ("flows:\n  - user -> apigateway(http) -> lambda -> aurora\n  - lambda -> bedrock\n", "lambda", "bedrock"),
-            ("flows:\n  - user -> apigateway(http) -> lambda -> aurora\n  - lambda -> bedrockagent\n", "lambda", "bedrockagent"),
-            ("flows:\n  - user -> apigateway(http) -> lambda -> aurora\n  - lambda -> bedrockkb\n", "lambda", "bedrockkb"),
-            ("flows:\n  - user -> apigateway(http) -> lambda -> aurora\n  - lambda -> opensearch\n", "lambda", "opensearch"),
-            ("flows:\n  - user -> alb -> ecs -> aurora\n  - ecs -> opensearch\n", "ecs", "opensearch"),
-            ("flows:\n  - ec2 -> aurora\n  - ec2 -> opensearch\n", "ec2", "opensearch"),
-            ("flows:\n  - ec2 -> aurora\n  - ec2 -> opensearch(serverless)\n", "ec2", "opensearch"),
-            ("flows:\n  - user -> alb -> eks -> aurora\n  - eks -> opensearch\n", "eks", "opensearch"),
+        // A public domain, `opensearch` written without a kind, has no interface VPC endpoint, so
+        // its route is not a choice: it leaves through the NAT gateways, the domain says why, and
+        // an answer of `endpoint` stops. An OpenSearch Serverless collection keeps both choices.
+        const NO_ENDPOINT: &str = "opensearch-public-domain-no-vpc-endpoint";
+        let both: &[&str] = &["endpoint", "nat"];
+        let only_nat: &[&str] = &["nat"];
+        for (base, from, to, choices) in [
+            ("flows:\n  - ec2 -> bedrock\n", "ec2", "bedrock", both),
+            ("flows:\n  - user -> alb -> ecs -> aurora\n  - ecs -> bedrock\n", "ecs", "bedrock", both),
+            ("flows:\n  - user -> alb -> eks(fargate) -> aurora\n  - eks -> bedrock\n", "eks", "bedrock", both),
+            ("flows:\n  - user -> apigateway(http) -> lambda -> aurora\n  - lambda -> bedrock\n", "lambda", "bedrock", both),
+            ("flows:\n  - user -> apigateway(http) -> lambda -> aurora\n  - lambda -> bedrockagent\n", "lambda", "bedrockagent", both),
+            ("flows:\n  - user -> apigateway(http) -> lambda -> aurora\n  - lambda -> bedrockkb\n", "lambda", "bedrockkb", both),
+            ("flows:\n  - user -> apigateway(http) -> lambda -> aurora\n  - lambda -> opensearch\n", "lambda", "opensearch", only_nat),
+            ("flows:\n  - user -> alb -> ecs -> aurora\n  - ecs -> opensearch\n", "ecs", "opensearch", only_nat),
+            ("flows:\n  - ec2 -> opensearch\n", "ec2", "opensearch", only_nat),
+            ("flows:\n  - ec2 -> aurora\n  - ec2 -> opensearch\n", "ec2", "opensearch", only_nat),
+            ("flows:\n  - ec2 -> opensearch(serverless)\n", "ec2", "opensearch", both),
+            ("flows:\n  - ec2 -> aurora\n  - ec2 -> opensearch(serverless)\n", "ec2", "opensearch", both),
+            ("flows:\n  - user -> alb -> eks -> aurora\n  - eks -> opensearch\n", "eks", "opensearch", only_nat),
+            ("flows:\n  - user -> alb -> eks -> aurora\n  - eks -> opensearch(serverless)\n", "eks", "opensearch", both),
         ] {
-            let (_, d) = passes(base);
             let hole = format!("route.{from}.{to}");
-            assert_eq!(hole_ids(&d), [hole.as_str()], "{base}");
-            assert_eq!(d.holes[0].choices, strings(&["endpoint", "nat"]), "{base}");
+            let public = choices == only_nat;
+            let reasons: &[&str] = if public { &["regional-service-outside-vpc", NO_ENDPOINT] } else { &["regional-service-outside-vpc"] };
+            let (m, d) = passes(base);
+            if public {
+                assert!(d.holes.is_empty(), "{base}: {:?}", d.holes);
+                assert!(m.nodes.iter().any(|n| n.added && n.service == "nat"), "{base}: no NAT gateway");
+                assert!(m.edges.iter().filter(|e| e.to == to).all(|e| !e.endpoint && e.hole.is_none()), "{base}");
+                assert_eq!(rules_of(&d, to), reasons, "{base}");
+            } else {
+                assert_eq!(hole_ids(&d), [hole.as_str()], "{base}");
+                assert_eq!(d.holes[0].choices, strings(choices), "{base}");
+            }
             for answer in ["endpoint", "nat"] {
                 let src = format!("{base}choose:\n  {hole}: {answer}\n");
+                if !choices.contains(&answer) {
+                    let (m, d) = run(&src);
+                    assert!(m.is_none(), "{src}");
+                    assert_eq!(d.errors.len(), 1, "{src}: {:?}", d.errors);
+                    let e = &d.errors[0];
+                    let at = format!("choose.{hole}");
+                    assert_eq!(
+                        (e.code.as_str(), e.at.as_deref(), e.got.as_deref(), e.allowed.clone(), e.rule.as_deref()),
+                        ("BAD_CHOICE", Some(at.as_str()), Some(answer), strings(choices), Some(NO_ENDPOINT)),
+                        "{src}"
+                    );
+                    assert!(e.message.starts_with(&format!("`{answer}` is not a choice for `{hole}`")), "{}", e.message);
+                    assert!(e.message.contains("public domains are not supported"), "{}", e.message);
+                    continue;
+                }
                 let (m, d) = passes(&src);
                 assert!(d.holes.is_empty(), "{src}");
                 assert_eq!(node_of(&m, to), (Area::Region, None), "{src}");
-                assert_eq!(rules_of(&d, to), ["regional-service-outside-vpc"], "{src}");
+                assert_eq!(rules_of(&d, to), reasons, "{src}");
             }
         }
         let src = "flows:\n  - user -> apigateway(http) -> lambda.api -> bedrockagent -> lambda.action -> dynamodb\n  - bedrockagent -> bedrockkb -> opensearch\n  - bedrockagent -> bedrock\n  - s3 -> bedrockkb -> bedrock\n";

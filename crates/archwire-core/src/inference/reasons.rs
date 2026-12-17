@@ -2,7 +2,7 @@
 
 use super::build::moved;
 use super::links::attached_by;
-use super::{Checked, ROUTE_CHOICES};
+use super::Checked;
 use crate::def::{Definition, Ref, Rel};
 use crate::diag::{Derived, DerivedKind, Diagnostics, Hole};
 use crate::model::{Area, Model, Tier};
@@ -126,6 +126,10 @@ pub(super) fn explain(def: &Definition, rules: &Rules, model: &Model, checked: &
         if let Some(id) = s.nat_rule.as_ref().filter(|_| model.edges.iter().any(|e| from_part(&e.from) && to_nat(&e.to))) {
             why(&r.name, id);
         }
+        // A part whose kind or service allows only one route from a private subnet, which a line to it takes.
+        if let Some(rule) = routes.iter().filter(|x| x.link.to.name == r.name && x.only().is_some()).find_map(|x| x.rule.as_deref()) {
+            why(&r.name, rule);
+        }
         let Some(kind) = kind_of(&r.name) else { continue };
         let mut given: Vec<&str> = Vec::new();
         for (_, rule) in accepted.iter().filter(|(l, _)| l.to.name == r.name) {
@@ -161,12 +165,13 @@ pub(super) fn explain(def: &Definition, rules: &Rules, model: &Model, checked: &
             choices: svc(&r.service).options.keys().cloned().collect(),
         });
     }
-    for (id, l) in routes.iter().filter(|(id, _)| !answered(id)) {
+    for r in routes.iter().filter(|r| r.only().is_none() && !answered(&r.id)) {
+        let l = r.link;
         diag.holes.push(Hole {
-            hole: id.clone(),
+            hole: r.id.clone(),
             at: l.at.clone(),
             need: rules.text("need.route", lang).replace("{from}", &l.from.name).replace("{to}", &l.to.name),
-            choices: ROUTE_CHOICES.iter().map(|c| c.to_string()).collect(),
+            choices: r.choices.clone(),
         });
     }
 
@@ -174,7 +179,7 @@ pub(super) fn explain(def: &Definition, rules: &Rules, model: &Model, checked: &
     if aux_from_vpc {
         diag.notes.push(rules.text("note.aux_not_routed", lang));
     }
-    if routes.iter().any(|(id, _)| def.choose.get(id).map(String::as_str) == Some("endpoint")) {
+    if routes.iter().any(|r| r.taken(def) == Some("endpoint")) {
         diag.notes.push(rules.text("note.endpoint_not_drawn", lang));
     }
 }

@@ -93,7 +93,18 @@ pub enum IconKind { Service, Resource }
 pub struct ServiceOption {
     pub shape: String,
     pub label: String,
+    /// The routes a main flow from a private subnet to a part of this kind may take, in place of
+    /// those of the service; see `Service::routes`.
+    #[serde(default)]
+    pub routes: Option<Vec<String>>,
+    /// The rule that says why `routes` leaves out a route.
+    #[serde(default)]
+    pub route_rule: Option<String>,
 }
+
+/// The ways a main flow from a private subnet to a Regional part outside the VPC can leave the
+/// VPC, in the order a route hole offers them.
+pub const ROUTE_CHOICES: [&str; 2] = ["endpoint", "nat"];
 
 /// `label` is either a proper name ("Amazon S3") or a key of labels.toml; resolve it with `Rules::text`.
 /// `derived_only` services are added by inference only and may not be written in a definition.
@@ -139,6 +150,51 @@ pub struct Service {
     /// when the diagram has a VPC.
     #[serde(default)]
     pub group: Option<String>,
+    /// The routes a main flow from a private subnet to a part of this service may take, a part of
+    /// `ROUTE_CHOICES` in its order; all of them when not given. A kind may give its own.
+    #[serde(default)]
+    pub routes: Option<Vec<String>>,
+    /// The rule that says why `routes` leaves out a route; required when it does.
+    #[serde(default)]
+    pub route_rule: Option<String>,
+}
+
+impl Service {
+    /// The routes a main flow from a private subnet to a part of this service, of the kind
+    /// `option` when it has one, may take, and the rule that says why a route is left out: those
+    /// of the kind when it gives them, else those of the service, else every route and no rule.
+    pub fn routes(&self, option: Option<&str>) -> (Vec<String>, Option<&str>) {
+        let kind = option.and_then(|o| self.options.get(o)).filter(|o| o.routes.is_some());
+        let (routes, rule) = match kind {
+            Some(o) => (o.routes.as_ref(), o.route_rule.as_deref()),
+            None => (self.routes.as_ref(), self.route_rule.as_deref()),
+        };
+        match routes {
+            Some(r) => (r.clone(), rule),
+            None => (ROUTE_CHOICES.iter().map(|c| c.to_string()).collect(), None),
+        }
+    }
+}
+
+/// Problems with the routes a service or one of its kinds gives, reported at `at`: a route not in
+/// `ROUTE_CHOICES`, out of its order or given twice, none at all, a route left out without a rule
+/// that says why, a rule without routes, and a rule not in rules.toml.
+fn check_routes(at: &str, routes: Option<&Vec<String>>, rule: Option<&String>, rule_map: &BTreeMap<String, Rule>, problems: &mut Vec<Problem>) {
+    if let Some(routes) = routes {
+        let places: Vec<Option<usize>> = routes.iter().map(|r| ROUTE_CHOICES.iter().position(|c| c == r)).collect();
+        let in_order = places.windows(2).all(|w| matches!((w[0], w[1]), (Some(a), Some(b)) if a < b));
+        if routes.is_empty() || places.contains(&None) || !in_order {
+            let allowed = ROUTE_CHOICES.join("`, `");
+            problems.push(problem("SERVICE_BAD_ROUTES", at, format!("`routes` must name one or more of `{allowed}`, once each and in that order")));
+        } else if routes.len() < ROUTE_CHOICES.len() && rule.is_none() {
+            problems.push(problem("SERVICE_ROUTES_NO_RULE", at, "`routes` that leave out a route need `route_rule`".into()));
+        }
+    } else if rule.is_some() {
+        problems.push(problem("SERVICE_ROUTE_RULE_WITHOUT_ROUTES", at, "`route_rule` needs `routes`".into()));
+    }
+    if let Some(id) = rule.filter(|id| !rule_map.contains_key(*id)) {
+        problems.push(problem("SERVICE_UNKNOWN_RULE", at, format!("route_rule `{id}` is not in rules.toml")));
+    }
 }
 
 /// Parts drawn together in one frame inside the Region when the diagram has a VPC: the frame's
@@ -418,6 +474,10 @@ impl Rules {
             // definition gives their number and the default's reason is not used.
             if s.vpc_reasons.as_ref().is_some_and(|v| v.az.is_empty()) {
                 problems.push(problem("SERVICE_VPC_REASONS_NO_AZ", &s.key, "`vpc_reasons.az` must name at least one rule".into()));
+            }
+            check_routes(&s.key, s.routes.as_ref(), s.route_rule.as_ref(), &rule_map, &mut problems);
+            for (kind, o) in &s.options {
+                check_routes(&format!("{}({kind})", s.key), o.routes.as_ref(), o.route_rule.as_ref(), &rule_map, &mut problems);
             }
             if let Some(g) = &s.group {
                 if !groups.iter().any(|x| &x.key == g) {
@@ -979,6 +1039,45 @@ mod tests {
         let broken = services.replacen(from, "place_rule = \"cognito-user-pool\"", 1);
         let e = Rules::load(&broken, rules, labels, links).err().unwrap();
         assert_eq!((e[0].code.as_str(), e[0].at.as_deref()), ("SERVICE_UNKNOWN_RULE", Some("cognito")));
+    }
+
+    // Fails if the routes OpenSearch and its kind allow are not kept when loaded, if a service
+    // without `routes` does not allow every route, or if routes that are not some of
+    // `ROUTE_CHOICES` once each in that order, routes left out without a rule, a rule without
+    // routes, or a rule that is not in rules.toml load, on a service or on a kind.
+    #[test]
+    fn routes_are_checked_when_loaded() {
+        let r = Rules::builtin();
+        let os = r.service("opensearch").unwrap();
+        let all: Vec<String> = ROUTE_CHOICES.iter().map(|c| c.to_string()).collect();
+        assert_eq!(os.routes(None), (vec!["nat".to_string()], Some("opensearch-public-domain-no-vpc-endpoint")));
+        assert_eq!(os.routes(Some("serverless")), (all.clone(), None));
+        assert_eq!(r.rule("opensearch-public-domain-no-vpc-endpoint").kind, DerivedKind::Constraint);
+        for s in r.services().filter(|s| s.key != "opensearch") {
+            assert_eq!(s.routes(None), (all.clone(), None), "{}", s.key);
+        }
+        let [services, rules, labels, links] = builtin_files();
+        let public = "routes = [\"nat\"]\nroute_rule = \"opensearch-public-domain-no-vpc-endpoint\"\n";
+        let serverless = "label = \"Amazon OpenSearch Serverless\"\nroutes = [\"endpoint\", \"nat\"]\n";
+        assert!(services.contains(public) && services.contains(serverless));
+        let kind = "label = \"Amazon OpenSearch Serverless\"\n";
+        let cases = [
+            (public, "routes = [\"nat\", \"endpoint\"]\nroute_rule = \"opensearch-public-domain-no-vpc-endpoint\"\n", "SERVICE_BAD_ROUTES", "opensearch"),
+            (public, "routes = [\"nat\", \"nat\"]\nroute_rule = \"opensearch-public-domain-no-vpc-endpoint\"\n", "SERVICE_BAD_ROUTES", "opensearch"),
+            (public, "routes = [\"vpn\"]\nroute_rule = \"opensearch-public-domain-no-vpc-endpoint\"\n", "SERVICE_BAD_ROUTES", "opensearch"),
+            (public, "routes = []\nroute_rule = \"opensearch-public-domain-no-vpc-endpoint\"\n", "SERVICE_BAD_ROUTES", "opensearch"),
+            (public, "routes = [\"nat\"]\n", "SERVICE_ROUTES_NO_RULE", "opensearch"),
+            (public, "route_rule = \"opensearch-public-domain-no-vpc-endpoint\"\n", "SERVICE_ROUTE_RULE_WITHOUT_ROUTES", "opensearch"),
+            (public, "routes = [\"nat\"]\nroute_rule = \"no-such-rule\"\n", "SERVICE_UNKNOWN_RULE", "opensearch"),
+            (serverless, &format!("{kind}routes = [\"endpoint\"]\n"), "SERVICE_ROUTES_NO_RULE", "opensearch(serverless)"),
+            (serverless, &format!("{kind}routes = [\"nat\", \"endpoint\"]\n"), "SERVICE_BAD_ROUTES", "opensearch(serverless)"),
+        ];
+        for (from, to, code, at) in cases {
+            let broken = services.replacen(from, to, 1);
+            let e = Rules::load(&broken, rules, labels, links).err().unwrap_or_else(|| panic!("{code} not reported for {to}"));
+            let found: Vec<_> = e.iter().map(|p| (p.code.as_str(), p.at.as_deref())).collect();
+            assert_eq!(found, [(code, Some(at))], "{to}");
+        }
     }
 
     // Fails if a group or a service's group naming something the data does not have, a repeated

@@ -132,11 +132,13 @@ pub(super) fn vpc_model(def: &Definition, rules: &Rules, checked: &Checked) -> R
     let egress = |r: &Ref| svc(&r.service).egress;
     let private = |r: &Ref| area(r) == Area::Subnet(Tier::Private);
 
-    // The route hole on a line, found by the checks; it stays open until answered.
-    let route = |l: &Link| routes.iter().find(|(_, r)| std::ptr::eq(*r, l)).map(|(id, _)| id.clone());
-    let answer = |l: &Link| route(l).and_then(|id| def.choose.get(&id).map(String::as_str));
+    // The route on a line, found by the checks, and the route it takes: the answer, or the only
+    // route its target allows. A route with more than one choice is a hole until answered.
+    let route_of = |l: &Link| routes.iter().find(|r| std::ptr::eq(r.link, l));
+    let answer = |l: &Link| route_of(l).and_then(|r| r.taken(def));
+    let route = |l: &Link| route_of(l).filter(|r| r.only().is_none()).map(|r| r.id.clone());
 
-    // Private parts whose traffic leaves the VPC: main flows to where traffic leaves, then routes answered `nat`.
+    // Private parts whose traffic leaves the VPC: main flows to where traffic leaves, then routes that take `nat`.
     let mut outbound: Vec<&str> = Vec::new();
     let leaving = accepted.iter().filter(|(l, _)| l.rel == Rel::Main && egress(&l.to)).map(|(l, _)| l);
     let through_nat = accepted.iter().filter(|(l, _)| answer(l) == Some("nat")).map(|(l, _)| l);

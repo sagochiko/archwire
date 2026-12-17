@@ -1163,8 +1163,8 @@ mod tests {
     /// both languages; a definition without a VPC takes no number of zones and is made once.
     /// `{c}` in a shape is the head's compute part. A definition whose lines leave
     /// routes to choose is compiled twice, every route answered `endpoint`, then every route
-    /// answered `nat`; a route to `opensearch` written without a kind, a public domain, is answered
-    /// `nat` both times, so where that is the only route the definition is made once.
+    /// answered `nat`. A line to `opensearch` written without a kind, a public domain, leaves no
+    /// route to choose: it goes out through NAT gateways.
     fn bedrock_sweep_definitions() -> Vec<String> {
         let heads: [(&str, &str); 9] = [
             ("user -> alb -> ecs -> aurora", "ecs"),
@@ -1190,7 +1190,6 @@ mod tests {
         let mut out = Vec::new();
         for (head, c) in heads {
             for shape in shapes {
-                let public = shape.contains("opensearch\n");
                 for azs in [2, 3] {
                     for direction in ["down", "right"] {
                         for lang in ["en", "ja"] {
@@ -1212,8 +1211,7 @@ mod tests {
                             for answer in ["endpoint", "nat"] {
                                 let mut src = format!("{base}choose:\n");
                                 for h in &holes {
-                                    let a = if public && h.ends_with(".opensearch") { "nat" } else { answer };
-                                    src.push_str(&format!("  {h}: {a}\n"));
+                                    src.push_str(&format!("  {h}: {answer}\n"));
                                 }
                                 if !out.contains(&src) {
                                     out.push(src);

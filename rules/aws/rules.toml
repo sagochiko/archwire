@@ -1,4 +1,4 @@
-version = "2026.12.07"
+version = "2026.12.08"
 
 # kind = "constraint": states an AWS constraint; `source` (AWS documentation URL) is required.
 # kind = "default": a choice archwire makes when the definition is silent; `source` is optional.
@@ -312,3 +312,10 @@ id = "default-two-azs-for-cluster"
 kind = "default"
 reason_en = "No number of Availability Zones was given, so two are used."
 reason_ja = "AZ の数の指定が無いので、2つにする。"
+
+[[rule]]
+id = "opensearch-public-domain-no-vpc-endpoint"
+kind = "constraint"
+source = "https://docs.aws.amazon.com/opensearch-service/latest/developerguide/vpc-interface-endpoints.html"
+reason_en = "Interface VPC endpoints for OpenSearch Service connect only to VPC domains; public domains are not supported. archwire draws a line from a private subnet to a public domain, OpenSearch Service written without a kind, through a NAT gateway."
+reason_ja = "OpenSearch Service のインターフェイス VPC エンドポイントがつなげるのは VPC ドメインだけで、パブリックドメインには使えない。archwire は、種類を書かない OpenSearch Service をパブリックドメインとし、プライベートサブネットからの線を NAT ゲートウェイ経由で描く。"
