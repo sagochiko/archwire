@@ -1293,6 +1293,27 @@ mod tests {
         }
     }
 
+    // Fails if a topic stops standing level with its sender, left to right, when no line runs
+    // straight along the sender's row past it (issue #73): with the queue sent to by another
+    // part, whose line leaves the VPC below its row, and with a pipeline deploying into the VPC,
+    // whose lines come up the gap beside the topic's column. Lowering the topic there only made
+    // its lines cross others.
+    #[test]
+    fn a_topic_stays_level_with_its_sender_when_no_line_runs_straight_past_it() {
+        let cases = [
+            ("flows:\n  - ec2.a -> sqs -> lambda -> dynamodb\n  - ec2.b -> sns\n  - ec2.b -> secretsmanager\nset:\n  direction: right\nchoose:\n  route.[ec2.a].sqs: nat\n  route.[ec2.b].sns: nat\n  route.[ec2.b].secretsmanager: nat\n", "ec2.b@1c"),
+            ("flows:\n  - user -> alb -> ecs -> sqs -> lambda -> dynamodb\n  - ecs -> sns\n  - codepipeline -> ecs\nset:\n  direction: right\nchoose:\n  route.ecs.sqs: nat\n  route.ecs.sns: nat\n", "ecs-1c"),
+        ];
+        let rules = Rules::builtin();
+        for (src, sender) in cases {
+            let (model, diag) = inference::infer(&def::parse(src).unwrap(), &rules);
+            let model = model.unwrap_or_else(|| panic!("{src}\n{:?}", diag.errors));
+            let p = arrange::arrange(&model, &rules, model::Axis::Right).unwrap_or_else(|e| panic!("{src}\n{e:?}"));
+            let y = |id: &str| p.layout.icons.iter().find(|i| i.id == id).unwrap_or_else(|| panic!("{id}")).rect.y;
+            assert_eq!(y("sns"), y(sender), "{src}");
+        }
+    }
+
     // Fails if two load balancers whose services a pipeline deploys to, with a line from the
     // first service to Secrets Manager, come out with a note naming a line (issue #64). Secrets
     // Manager stands in the column right of the VPC, level with the services, and its wide name

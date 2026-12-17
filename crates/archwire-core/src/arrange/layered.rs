@@ -626,6 +626,25 @@ fn entered_parts(model: &Model) -> Vec<usize> {
     out
 }
 
+/// Whether a part in a group frame sends a main line to a part inside the VPC.
+pub(super) fn group_sends_in(model: &Model, rules: &Rules) -> bool {
+    let index = |id: &str| model.nodes.iter().position(|n| n.id == id);
+    super::group_parts(model, rules).iter().any(|g| {
+        model.edges.iter().any(|e| {
+            e.rel == Rel::Main && index(&e.from).is_some_and(|a| g.members.contains(&a)) && index(&e.to).is_some_and(|b| inside(model, b))
+        })
+    })
+}
+
+/// A Region part outside the VPC, not one only the VPC's parts are joined to, that takes main
+/// lines and takes them all from parts inside the VPC: running right, it stands level with their
+/// ends inside the VPC.
+pub(super) fn fed_from_inside(model: &Model, t: usize) -> bool {
+    let index = |id: &str| model.nodes.iter().position(|n| n.id == id);
+    let mut into = model.edges.iter().filter(|e| e.rel == Rel::Main && e.to == model.nodes[t].id).peekable();
+    model.nodes[t].area == Area::Region && !only_inside(model, t) && into.peek().is_some() && into.all(|e| index(&e.from).is_some_and(|j| inside(model, j)))
+}
+
 /// A Region part whose every line comes from or goes to a part inside the VPC, and that sends no
 /// main line into the VPC. Such a part sits right of the VPC, level with a row inside it; a part
 /// that starts a main flow into the VPC, such as a starting point sending to a function attached
@@ -1011,20 +1030,28 @@ fn lay_region(model: &Model, rules: &Rules, axis: Axis, piece: Option<&Piece>) -
         let at_gates = attached_places(model, rules, &attached, &icons, x, oy, &gate_y);
         let order: Vec<usize> = attached.iter().copied().chain(lone.iter().copied().filter(|i| !attached.contains(i))).collect();
         // Running right, a part of a later rank whose main lines all come from inside the VPC
-        // stands level with their ends there, so such a line runs along the part's row across
-        // this column; a part of the column in that row would stand in its way, and the line
-        // would run round it and over its name and the labels of its lines.
+        // stands level with their ends there. A line that leaves the VPC's side level with such
+        // a part runs straight along the part's row across this column; a part of the column in
+        // that row would stand in its way, and the line would run round it and over its name and
+        // the labels of its lines. So such a row is kept free; but not when a group frame sends
+        // into the VPC: running right the frame stands below the VPC, its lines come up the gap
+        // beside the column into the VPC's right side, and the lines to the column's parts
+        // lowered past the row would run down across them.
         let index = |id: &str| model.nodes.iter().position(|n| n.id == id);
-        let fed_from_inside = |t: usize| {
-            let mut into = model.edges.iter().filter(|e| e.rel == Rel::Main && e.to == model.nodes[t].id).peekable();
-            into.peek().is_some() && into.all(|e| index(&e.from).is_some_and(|j| inside(model, j)))
-        };
-        let through: Vec<i32> = match (axis, f.block) {
-            (Axis::Right, Some((kv, _, _))) => (0..f.parts.len())
-                .filter(|&k| k != kv && fed_from_inside(f.parts[k]))
-                .filter_map(|k| icons.iter().find(|ic| ic.id == model.nodes[f.parts[k]].id))
-                .filter(|ic| ic.rect.x > x)
-                .map(|ic| ic.rect.y)
+        let group_in = group_sends_in(model, rules);
+        let through: Vec<i32> = match axis {
+            Axis::Right if !group_in => p
+                .placed
+                .crossing
+                .iter()
+                .filter(|c| c.through.inner_is_start && model.edges[c.edge].rel == Rel::Main)
+                .filter_map(|c| {
+                    let to = &model.edges[c.edge].to;
+                    let t = index(to)?;
+                    let ic = icons.iter().find(|ic| &ic.id == to)?;
+                    let gate = c.through.gate.1 + oy;
+                    (fed_from_inside(model, t) && ic.rect.x > x && ic.rect.y <= gate && gate <= ic.rect.y + ICON).then_some(ic.rect.y)
+                })
                 .collect(),
             _ => Vec::new(),
         };

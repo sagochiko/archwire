@@ -911,22 +911,21 @@ impl<'a> Grid<'a> {
         }
     }
 
-    /// Whether part `i` sends a main line to a part of a later rank outside the VPC, one not
-    /// joined to the VPC's parts alone, whose main lines all come from inside the VPC: that part
-    /// stands level with the line's end inside the VPC.
-    fn sends_on(&self, i: usize) -> bool {
+    /// For a line from part `i` to part `t` joined to the VPC's parts alone, when `i` also sends
+    /// to a part of a later rank that stands level with the line's end inside the VPC: its place
+    /// among `i`'s lines out, just after the last line to such a part, the lines to the parts
+    /// joined to the VPC alone in the reverse order of those parts. None when a group frame
+    /// sends into the VPC, as the column's parts then keep their places (see `lay_region`).
+    fn after_onward(&self, i: usize, t: usize) -> Option<i64> {
         let m = self.model;
-        let index = |id: &str| m.nodes.iter().position(|n| n.id == id);
-        let inside = |j: usize| matches!(m.nodes[j].area, Area::VpcEdge | Area::Subnet(_));
-        m.edges.iter().any(|e| {
-            e.rel == Rel::Main
-                && e.from == m.nodes[i].id
-                && index(&e.to).is_some_and(|t| {
-                    m.nodes[t].area == Area::Region
-                        && !super::layered::only_inside(m, t)
-                        && m.edges.iter().filter(|o| o.rel == Rel::Main && o.to == e.to).all(|o| index(&o.from).is_some_and(inside))
-                })
-        })
+        let target = |e: &crate::model::Edge| m.nodes.iter().position(|n| n.id == e.to);
+        let from_i = || m.edges.iter().enumerate().filter(move |(_, e)| e.rel == Rel::Main && e.from == m.nodes[i].id);
+        if super::layered::group_sends_in(m, self.rules) {
+            return None;
+        }
+        let last = from_i().filter(|(_, e)| target(e).is_some_and(|u| super::layered::fed_from_inside(m, u))).map(|(k, _)| k).max()?;
+        let later = from_i().filter(|(_, e)| target(e).is_some_and(|u| u > t && super::layered::only_inside(m, u))).count();
+        Some((last + 1 + later) as i64)
     }
 
     /// The order of a line's end along a side: by where the line goes next.
@@ -939,14 +938,15 @@ impl<'a> Grid<'a> {
             (Kind::OutTrack | Kind::OutFan, _) => 1_000_000,
             (Kind::NatIn, _) if at_exit => -1_000_000,
             (Kind::NatOut, _) if !at_exit => -((self.cx(a, r.from) - self.cx(a, r.to)).abs() as i64),
-            // Running right, a part joined to the VPC alone stands in the column right of it, and
-            // a lower one in the column is reached past the column's right side. When the sender
-            // also sends to a part of a later rank, that line runs along the sender's row and the
-            // column's parts all stand below it: the lines to them leave after the sender's other
-            // lines out, the line to the lowest part first, so each turns down outside the ones
-            // below it and none crosses another.
-            (Kind::Out, _) if self.axis == Axis::Right && self.sends_on(r.from) && super::layered::only_inside(self.model, r.to) => {
-                2 * self.model.edges.len() as i64 - r.edge as i64
+            // Running right, the parts joined to the VPC alone stand in the column right of it in
+            // the order of the model's parts, each lower than the one before, and a lower one is
+            // reached past the column's right side. When the sender also sends to a part of a
+            // later rank that stands level with it, that line runs along the sender's row and
+            // the sender's column parts stand below it: the lines to them leave just after that
+            // line, in the reverse order of their parts, the line to the lowest part first, so
+            // each turns down outside the ones below it and none crosses another.
+            (Kind::Out, _) if self.axis == Axis::Right && super::layered::only_inside(self.model, r.to) && self.after_onward(r.from, r.to).is_some() => {
+                self.after_onward(r.from, r.to).expect("checked")
             }
             (Kind::Out, _) => r.edge as i64,
             (Kind::InGate, _) => self.cx(a, me) as i64,
