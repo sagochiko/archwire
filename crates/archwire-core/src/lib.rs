@@ -1293,6 +1293,46 @@ mod tests {
         }
     }
 
+    // Fails if a service a pipeline deploys to, pulling its image from ECR, stops or comes out
+    // with a note naming a line, left to right (issue #74). ECR is joined to the VPC's parts
+    // alone, so the layout draws the line to it from the copy in the last zone, out of the VPC's
+    // right side; the pipeline's frame stands below the VPC, nearer the first zone's copy, and
+    // the line was drawn from that copy's draft instead: through the other copy, and through NAT
+    // from the same spot of the copy's side as its line up to the NAT gateway. So with ECS and
+    // EKS behind a load balancer, deployed by the pipeline, beside a build pushing to ECR and
+    // (ECS only, as CodeDeploy does not deploy to EKS) through CodeDeploy, alone and with Secrets
+    // Manager, two zones in English and three in Japanese, and both route answers; the sweep of
+    // every combination with both directions takes too long here.
+    #[test]
+    fn a_service_deployed_by_a_pipeline_pulling_from_ecr_is_drawn_clear() {
+        for (sender, deploy) in [
+            ("ecs", "codepipeline -> ecs"),
+            ("ecs", "codepipeline -> codedeploy -> ecs"),
+            ("ecs", "codepipeline -> codebuild -> ecr\n  - codepipeline -> ecs"),
+            ("eks", "codepipeline -> eks"),
+            ("eks", "codepipeline -> codebuild -> ecr\n  - codepipeline -> eks"),
+        ] {
+            for secrets in [false, true] {
+                for (azs, lang) in [(2, "en"), (3, "ja")] {
+                    for answer in ["nat", "endpoint"] {
+                        let mut src = format!("flows:\n  - user -> alb -> {sender}\n  - {deploy}\n  - {sender} -> ecr\n");
+                        if secrets {
+                            src.push_str(&format!("  - {sender} -> secretsmanager\n"));
+                        }
+                        src.push_str(&format!("set:\n  azs: {azs}\n  direction: right\n  lang: {lang}\nchoose:\n  route.{sender}.ecr: {answer}\n"));
+                        if secrets {
+                            src.push_str(&format!("  route.{sender}.secretsmanager: {answer}\n"));
+                        }
+                        let out = compile(&src);
+                        assert_eq!(out.diagnostics.exit_code(), 0, "{src}\n{:?}", out.diagnostics.errors);
+                        assert!(out.diagnostics.holes.is_empty(), "{src}\n{:?}", out.diagnostics.holes);
+                        assert!(unrouted(&out).is_empty(), "{src}\n{:?}", unrouted(&out));
+                    }
+                }
+            }
+        }
+    }
+
     // Fails if a topic stops standing level with its sender, left to right, when no line runs
     // straight along the sender's row past it (issue #73): with the queue sent to by another
     // part, whose line leaves the VPC below its row, and with a pipeline deploying into the VPC,

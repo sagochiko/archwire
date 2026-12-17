@@ -55,7 +55,8 @@ struct Group {
 /// service with the same label, are not holes, and their senders all sit in subnets or all outside them.
 ///
 /// The line is drawn from the sender nearest the target (centre to centre, across plus down, then
-/// the first in the model). Lines merged into a per-AZ part are drawn from the copy in the target's
+/// the first in the model), except that the copies of one part sending to a part joined to the
+/// VPC's parts alone draw it from the copy in the last zone (see `last_zone_copy`). Lines merged into a per-AZ part are drawn from the copy in the target's
 /// AZ, or, when that AZ has none, from the first edge's sender, with a note saying so.
 pub(crate) fn gather(model: &Model, layout: &Layout, rules: &Rules) -> (Vec<Line>, Vec<String>) {
     let lang = model.lang;
@@ -136,6 +137,8 @@ pub(crate) fn gather(model: &Model, layout: &Layout, rules: &Rules) -> (Vec<Line
                     edges[0]
                 }
             }
+        } else if let Some(e) = last_zone_copy(model, &edges) {
+            e
         } else {
             *edges.iter().min_by_key(|&&e| (distance(&model.edges[e].from, &first.to), e)).expect("a line has an edge")
         };
@@ -184,6 +187,22 @@ pub(crate) fn gather(model: &Model, layout: &Layout, rules: &Rules) -> (Vec<Line
     }
     notes.extend(line_notes);
     (lines, notes)
+}
+
+/// The edge whose sender stands for the copies of one part sending to a part joined to the VPC's
+/// parts alone: the copy in the last zone. The lines to such a part leave by the VPC's right side,
+/// so the layout gives the copy nearest that side the line's draft and leaves the others' drafts
+/// out; the part itself may stand elsewhere, as in a group frame below the VPC when lines run
+/// right, where another copy is nearer to it. None when the senders are not all copies of one part.
+fn last_zone_copy(model: &Model, edges: &[usize]) -> Option<usize> {
+    let from = |e: usize| model.nodes.iter().find(|n| n.id == model.edges[e].from).expect("edge ends are nodes");
+    let first = from(edges[0]);
+    let copies = edges.iter().all(|&e| from(e).az.is_some() && from(e).part == first.part);
+    let to = model.nodes.iter().position(|n| n.id == model.edges[edges[0]].to).expect("edge ends are nodes");
+    if !copies || !crate::arrange::only_inside(model, to) {
+        return None;
+    }
+    edges.iter().copied().max_by_key(|&e| (from(e).az, std::cmp::Reverse(e)))
 }
 
 /// The label's parts: the label, "(via VPC endpoint)", the AZ note, the sources note. They read

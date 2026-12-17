@@ -656,7 +656,7 @@ pub(super) fn fed_from_inside(model: &Model, t: usize) -> bool {
 /// main line into the VPC. Such a part sits right of the VPC, level with a row inside it; a part
 /// that starts a main flow into the VPC, such as a starting point sending to a function attached
 /// to it, comes before the VPC along the main axis instead, as API Gateway does.
-pub(super) fn only_inside(model: &Model, i: usize) -> bool {
+pub(crate) fn only_inside(model: &Model, i: usize) -> bool {
     let id = &model.nodes[i].id;
     let sends_in = model.edges.iter().any(|e| {
         e.rel == Rel::Main && &e.from == id && model.nodes.iter().position(|n| n.id == e.to).is_some_and(|j| inside(model, j))

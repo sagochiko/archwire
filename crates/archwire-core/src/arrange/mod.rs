@@ -12,6 +12,7 @@ pub(crate) mod generated;
 #[cfg(test)]
 mod groups;
 mod layered;
+pub(crate) use layered::only_inside;
 mod tree;
 
 use crate::diag::Problem;
